@@ -59,7 +59,7 @@ public class UserTripService {
         findTripOrThrow(tripId);
         findUserOrThrow(userId);
 
-        UserTrip.Id key = new UserTrip.Id(userId, tripId);
+        UserTrip.Id key = new UserTrip.Id(tripId, userId);
         return userTripRepository.findById(key)
                 .map(mapper::userTripToDto)
                 .orElseThrow(()-> new UserTripNotFoundException(message("user-trip.not-found", userId, tripId)));
@@ -107,7 +107,7 @@ public class UserTripService {
     }
 
     private UserTrip findUserTripOrThrow(Integer userId, Integer tripId) {
-        UserTrip.Id key = new UserTrip.Id(userId, tripId);
+        UserTrip.Id key = new UserTrip.Id(tripId, userId);
         return userTripRepository.findById(key)
                 .orElseThrow(() -> new UserTripNotFoundException(message("user-trip.not-found", userId, tripId)));
     }
