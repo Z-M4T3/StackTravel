@@ -87,7 +87,7 @@ class DtoValidationTest {
 
         assertTrue(violations.containsAll(Set.of("userId", "tripId", "permissionLevel")));
         assertEquals(1, violations.stream()
-                .filter(violation -> "permissionLevel".equals(violation)).count());
+                .filter("permissionLevel"::equals).count());
     }
 
     @Test

@@ -36,6 +36,6 @@ class JwtServiceTest {
         verify(jwtEncoder).encode(captor.capture());
         JwtEncoderParameters parameters = Objects.requireNonNull(captor.getValue());
         assertEquals("42", parameters.getClaims().getSubject());
-        assertEquals("JWT", parameters.getJwsHeader().getType());
+        assertEquals("JWT", Objects.requireNonNull(parameters.getJwsHeader()).getType());
     }
 }
