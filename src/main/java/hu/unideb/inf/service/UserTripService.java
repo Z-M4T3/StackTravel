@@ -7,7 +7,6 @@ import hu.unideb.inf.model.entity.Trip;
 import hu.unideb.inf.model.entity.User;
 import hu.unideb.inf.model.entity.UserTrip;
 import hu.unideb.inf.repository.*;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -25,7 +24,6 @@ public class UserTripService {
     private final UserTripRepository userTripRepository;
     private final EntityMapper mapper;
     private final MessageSource messageSource;
-    private UserService userService;
 
     public UserTripService(
             TripRepository tripRepository,
@@ -59,7 +57,7 @@ public class UserTripService {
         findTripOrThrow(tripId);
         findUserOrThrow(userId);
 
-        UserTrip.Id key = new UserTrip.Id(userId, tripId);
+        UserTrip.Id key = new UserTrip.Id(tripId, userId);
         return userTripRepository.findById(key)
                 .map(mapper::userTripToDto)
                 .orElseThrow(()-> new UserTripNotFoundException(message("user-trip.not-found", userId, tripId)));
@@ -107,7 +105,7 @@ public class UserTripService {
     }
 
     private UserTrip findUserTripOrThrow(Integer userId, Integer tripId) {
-        UserTrip.Id key = new UserTrip.Id(userId, tripId);
+        UserTrip.Id key = new UserTrip.Id(tripId, userId);
         return userTripRepository.findById(key)
                 .orElseThrow(() -> new UserTripNotFoundException(message("user-trip.not-found", userId, tripId)));
     }
