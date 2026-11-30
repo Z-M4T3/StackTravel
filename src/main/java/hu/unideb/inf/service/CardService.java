@@ -30,11 +30,23 @@ public class CardService {
         this.messageSource = messageSource;
     }
 
-    public CardDto createCard(CardDto dto) {
+    public CardDto create(CardDto dto) {
         Card card = mapper.dtoToCard(dto);
 
         Card saved = cardRepository.save(card);
         return mapper.cardToDto(saved);
+    }
+
+    // Duplikátum jelenleg bent marad
+    @Transactional
+    public Card getOrCreateEntity(Integer cardId, CardDto newCard) {
+        if (cardId != null) {
+            return findCardOrThrow(cardId);
+        }
+        if (newCard == null) {
+            throw new IllegalArgumentException(message("card.data-required"));
+        }
+        return cardRepository.save(mapper.dtoToCard(newCard));
     }
 
     @Transactional(readOnly = true)
@@ -54,15 +66,31 @@ public class CardService {
                 .toList();
     }
 
+    public CardDto update(Integer id, CardDto dto) {
+        Card card = findCardOrThrow(id);
+
+        card.setName(dto.getName());
+        card.setCategory(dto.getCategory());
+        card.setLocation(dto.getLocation());
+        card.setDestination(dto.getDestination());
+        card.setWebpage(dto.getWebpage());
+        card.setDuration(dto.getDuration());
+        card.setPicture(dto.getPicture());
+
+        Card saved = cardRepository.save(card);
+        return mapper.cardToDto(saved);
+    }
+
     public void deleteById(Integer id) {
         Card card = findCardOrThrow(id);
         cardRepository.delete(card);
     }
 
+    // helpers
     private String message(String code, Object... arguments){
         return messageSource.getMessage(code, arguments, LocaleContextHolder.getLocale());
     }
-    // helpers
+
     private Card findCardOrThrow(Integer id) {
         return cardRepository.findById(id)
                 .orElseThrow(() ->
