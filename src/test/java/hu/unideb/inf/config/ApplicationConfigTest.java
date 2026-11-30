@@ -127,7 +127,7 @@ class ApplicationConfigTest {
         assertEquals(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"),
                 configuration.getAllowedMethods());
         assertEquals(List.of("*"), configuration.getAllowedHeaders());
-        assertTrue(configuration.getAllowCredentials());
+        assertEquals(Boolean.TRUE, configuration.getAllowCredentials());
     }
 
     @Test

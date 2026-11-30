@@ -55,9 +55,14 @@ class EntityLifecycleTest {
     @Test
     void calculateAgeReturnsZeroForMissingBirthDateAndAgeOtherwise() {
         User user = new User();
+        Object[] missingBirthDate = {null};
 
-        assertEquals(0, (int) ReflectionTestUtils.invokeMethod(user, "calculateAge", (LocalDate) null));
-        assertEquals(25, (int) ReflectionTestUtils.invokeMethod(
-                user, "calculateAge", LocalDate.now().minusYears(25)));
+        Integer missingAge = ReflectionTestUtils.invokeMethod(
+                user, "calculateAge", missingBirthDate);
+        Integer age = ReflectionTestUtils.invokeMethod(
+                user, "calculateAge", LocalDate.now().minusYears(25));
+
+        assertEquals(Integer.valueOf(0), missingAge);
+        assertEquals(Integer.valueOf(25), age);
     }
 }

@@ -9,6 +9,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 
 import java.util.Locale;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -41,7 +42,7 @@ class PasswordResetEmailSenderTest {
         verify(mailSender).send(captor.capture());
         SimpleMailMessage sent = captor.getValue();
         assertEquals("noreply@example.com", sent.getFrom());
-        assertEquals("person@example.com", sent.getTo()[0]);
+        assertArrayEquals(new String[]{"person@example.com"}, sent.getTo());
         assertEquals("Subject", sent.getSubject());
         assertEquals("Reset instructions", sent.getText());
     }

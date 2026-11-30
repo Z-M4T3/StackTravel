@@ -2,6 +2,7 @@ package hu.unideb.inf.model.dto;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -13,17 +14,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class DtoValidationTest {
     private static Validator validator;
-    private static AutoCloseable validatorFactory;
+    private static ValidatorFactory validatorFactory;
 
     @BeforeAll
     static void setUpValidator() {
-        var factory = Validation.buildDefaultValidatorFactory();
-        validatorFactory = factory::close;
-        validator = factory.getValidator();
+        validatorFactory = Validation.buildDefaultValidatorFactory();
+        validator = validatorFactory.getValidator();
     }
 
     @AfterAll
-    static void closeValidatorFactory() throws Exception {
+    static void closeValidatorFactory() {
         validatorFactory.close();
     }
 
@@ -86,7 +86,8 @@ class DtoValidationTest {
                 .collect(java.util.stream.Collectors.toSet());
 
         assertTrue(violations.containsAll(Set.of("userId", "tripId", "permissionLevel")));
-        assertEquals(1, violations.stream().filter("permissionLevel"::equals).count());
+        assertEquals(1, violations.stream()
+                .filter(violation -> "permissionLevel".equals(violation)).count());
     }
 
     @Test

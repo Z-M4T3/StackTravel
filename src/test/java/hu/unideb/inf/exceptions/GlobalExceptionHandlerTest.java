@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 class GlobalExceptionHandlerTest {
     private final TestableGlobalExceptionHandler handler = new TestableGlobalExceptionHandler();
@@ -72,13 +73,15 @@ class GlobalExceptionHandlerTest {
         bindingResult.rejectValue("zField", "invalid", "last error");
         bindingResult.rejectValue("aField", "invalid", "first error");
         MethodArgumentNotValidException exception = new MethodArgumentNotValidException(
-                new MethodParameter(getClass().getDeclaredMethod("dummy", String.class), 0),
+                new MethodParameter(GlobalExceptionHandlerTest.class.getDeclaredMethod(
+                        "assertError", String.class, String.class,
+                        GlobalExceptionHandler.ErrorResponse.class), 0),
                 bindingResult);
 
         ResponseEntity<Object> response = handler.invokeHandleExceptionInternal(
                 exception, HttpStatus.BAD_REQUEST);
         GlobalExceptionHandler.ErrorResponse body =
-                (GlobalExceptionHandler.ErrorResponse) response.getBody();
+                assertInstanceOf(GlobalExceptionHandler.ErrorResponse.class, response.getBody());
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertEquals("VALIDATION_ERROR", body.getCode());
@@ -93,7 +96,7 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<Object> response = handler.invokeHandleExceptionInternal(
                 exception, HttpStatus.BAD_REQUEST);
         GlobalExceptionHandler.ErrorResponse body =
-                (GlobalExceptionHandler.ErrorResponse) response.getBody();
+                assertInstanceOf(GlobalExceptionHandler.ErrorResponse.class, response.getBody());
 
         assertEquals("INVALID_JSON", body.getCode());
         assertEquals("The request body is missing or contains invalid JSON.", body.getMessage());
@@ -107,7 +110,7 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<Object> response = handler.invokeHandleExceptionInternal(
                 exception, HttpStatus.NOT_FOUND);
         GlobalExceptionHandler.ErrorResponse body =
-                (GlobalExceptionHandler.ErrorResponse) response.getBody();
+                assertInstanceOf(GlobalExceptionHandler.ErrorResponse.class, response.getBody());
 
         assertEquals("NOT_FOUND", body.getCode());
         assertEquals("resource missing", body.getMessage());
@@ -118,7 +121,7 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<Object> response = handler.invokeHandleExceptionInternal(
                 new IllegalStateException("sensitive"), HttpStatus.INTERNAL_SERVER_ERROR);
         GlobalExceptionHandler.ErrorResponse body =
-                (GlobalExceptionHandler.ErrorResponse) response.getBody();
+                assertInstanceOf(GlobalExceptionHandler.ErrorResponse.class, response.getBody());
 
         assertEquals("INTERNAL_ERROR", body.getCode());
         assertEquals("Unexpected error occurred", body.getMessage());
@@ -129,23 +132,10 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<Object> response = handler.invokeHandleExceptionInternal(
                 new Exception("failure"), HttpStatusCode.valueOf(499));
         GlobalExceptionHandler.ErrorResponse body =
-                (GlobalExceptionHandler.ErrorResponse) response.getBody();
+                assertInstanceOf(GlobalExceptionHandler.ErrorResponse.class, response.getBody());
 
         assertEquals("HTTP_ERROR", body.getCode());
         assertEquals("Request failed.", body.getMessage());
-    }
-
-    private void dummy(String value) {
-    }
-
-    private static class ValidationTarget {
-        public String getaField() {
-            return "";
-        }
-
-        public String getzField() {
-            return "";
-        }
     }
 
     private static class TestableGlobalExceptionHandler extends GlobalExceptionHandler {
@@ -165,5 +155,16 @@ class GlobalExceptionHandlerTest {
                                     GlobalExceptionHandler.ErrorResponse response) {
         assertEquals(code, response.getCode());
         assertEquals(message, response.getMessage());
+    }
+
+    @SuppressWarnings("unused")
+    private static class ValidationTarget {
+        public String getaField() {
+            return "";
+        }
+
+        public String getzField() {
+            return "";
+        }
     }
 }

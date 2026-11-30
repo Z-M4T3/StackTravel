@@ -51,7 +51,7 @@ class TripCardServiceTest {
 
     @Test
     void addCardToTripCreatesAndReturnsTripCard() {
-        Trip trip = trip(1, 2);
+        Trip trip = trip(2);
         Card card = new Card();
         card.setId(7);
         AddCardRequest request = new AddCardRequest();
@@ -75,7 +75,7 @@ class TripCardServiceTest {
 
     @Test
     void addCardRejectsDayOutsideTrip() {
-        Trip trip = trip(1, 2);
+        Trip trip = trip(2);
         AddCardRequest request = new AddCardRequest();
         request.setCardId(7);
         request.setCardDay(3);
@@ -88,7 +88,7 @@ class TripCardServiceTest {
 
     @Test
     void addCardRejectsDuplicateTripCard() {
-        Trip trip = trip(1, 5);
+        Trip trip = trip(5);
         Card card = new Card();
         card.setId(7);
         AddCardRequest request = new AddCardRequest();
@@ -104,7 +104,7 @@ class TripCardServiceTest {
 
     @Test
     void getAllCardsVerifiesTripAndMapsList() {
-        Trip trip = trip(1, 3);
+        Trip trip = trip(3);
         TripCard tripCard = new TripCard();
         TripCardDto dto = new TripCardDto(1, 7, 1, null, 30);
         when(tripRepository.findById(1)).thenReturn(Optional.of(trip));
@@ -116,17 +116,16 @@ class TripCardServiceTest {
 
     @Test
     void updateCardInTripChangesFieldsAndSaves() {
-        Trip trip = trip(1, 5);
+        Trip trip = trip(5);
         TripCard tripCard = new TripCard();
         tripCard.setTrip(trip);
         tripCard.setCardDay(1);
         TripCardDto dto = new TripCardDto(1, 7, 3, LocalDateTime.of(2026, 6, 3, 12, 0), 45);
-        TripCardDto result = dto;
         when(tripCardRepository.findById(any(TripCard.Id.class))).thenReturn(Optional.of(tripCard));
         when(tripCardRepository.save(tripCard)).thenReturn(tripCard);
-        when(mapper.tripCardToDto(tripCard)).thenReturn(result);
+        when(mapper.tripCardToDto(tripCard)).thenReturn(dto);
 
-        assertSame(result, service.updateCardInTrip(1, 7, dto));
+        assertSame(dto, service.updateCardInTrip(1, 7, dto));
         assertEquals(3, tripCard.getCardDay());
         assertEquals(45, tripCard.getDuration());
     }
@@ -134,7 +133,7 @@ class TripCardServiceTest {
     @Test
     void updateCardInTripRejectsCardDayOutsideTrip() {
         TripCard tripCard = new TripCard();
-        tripCard.setTrip(trip(1, 5));
+        tripCard.setTrip(trip(5));
         TripCardDto dto = new TripCardDto(1, 7, 6, null, 45);
         when(tripCardRepository.findById(any(TripCard.Id.class)))
                 .thenReturn(Optional.of(tripCard));
@@ -174,12 +173,12 @@ class TripCardServiceTest {
 
         assertThrows(CardNotFoundException.class,
                 () -> ReflectionTestUtils.invokeMethod(
-                        service, "findCardOrThrow", Integer.valueOf(404)));
+                        service, "findCardOrThrow", 404));
     }
 
-    private static Trip trip(int id, int dayCount) {
+    private static Trip trip(int dayCount) {
         Trip trip = new Trip();
-        trip.setId(id);
+        trip.setId(1);
         trip.setStartDate(LocalDateTime.of(2026, 6, 1, 8, 0));
         trip.setEndDate(trip.getStartDate().plusDays(dayCount - 1).withHour(20));
         return trip;

@@ -53,7 +53,7 @@ class TripServiceTest {
         tripService = new TripService(tripRepository, userRepository, messageSource, mapper);
         lenient().when(messageSource.getMessage(
                         ArgumentMatchers.anyString(),
-                        ArgumentMatchers.<Object[]>any(),
+                        ArgumentMatchers.any(),
                         ArgumentMatchers.any(Locale.class)))
                 .thenAnswer(invocation -> {
                     Object[] args = invocation.getArgument(1);

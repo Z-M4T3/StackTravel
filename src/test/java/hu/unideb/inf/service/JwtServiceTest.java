@@ -9,6 +9,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 
+import java.util.Objects;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -32,7 +34,8 @@ class JwtServiceTest {
         ArgumentCaptor<JwtEncoderParameters> captor =
                 ArgumentCaptor.forClass(JwtEncoderParameters.class);
         verify(jwtEncoder).encode(captor.capture());
-        assertEquals("42", captor.getValue().getClaims().getSubject());
-        assertEquals("JWT", captor.getValue().getJwsHeader().getType());
+        JwtEncoderParameters parameters = Objects.requireNonNull(captor.getValue());
+        assertEquals("42", parameters.getClaims().getSubject());
+        assertEquals("JWT", parameters.getJwsHeader().getType());
     }
 }
