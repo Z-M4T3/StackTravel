@@ -43,6 +43,11 @@ public class CategoryService{
         categoryRepository.delete(category);
     }
 
+    public String getPhotoOfCategory(String name) {
+        Category category = findCategoryOrThrow(name);
+        return category.getPhoto();
+    }
+
     @Transactional(readOnly = true)
     public List<CategoryDto> getAllCategories() {
         return categoryRepository.findAll()
@@ -51,9 +56,9 @@ public class CategoryService{
                 .toList();
     }
 
-    public CategoryDto updateCategory(String name, String photo) {
+    public CategoryDto updatePhotoForCategory(String name, String path) {
         Category category = findCategoryOrThrow(name);
-        category.setPhoto(photo);
+        category.setPhoto(path);
 
         return mapper.categoryToDto(categoryRepository.save(category));
     }

@@ -40,8 +40,9 @@ public class CardRestController {
 
     @GetMapping
     public List<CardDto> getByCategory(@RequestParam String category,
-                                      @RequestParam(defaultValue = "7") Integer count) {
-        return cardService.getNCardsWithCategory(count, category);
+                                      @RequestParam(defaultValue = "7") Integer count,
+                                       @RequestParam String destination) {
+        return cardService.getNCardsWithCategory(count, category, destination);
     }
 
     @PutMapping("/{cardId}/trip/{tripId}")

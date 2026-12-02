@@ -4,6 +4,8 @@ import hu.unideb.inf.exceptions.CardNotFoundException;
 import hu.unideb.inf.exceptions.InvalidNValueException;
 import hu.unideb.inf.mapper.EntityMapper;
 import hu.unideb.inf.repository.CardRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -55,15 +57,19 @@ public class CardService {
     }
 
     @Transactional(readOnly = true)
-    public List<CardDto> getNCardsWithCategory(Integer n, String category) {
+    public List<CardDto> getNCardsWithCategory(Integer n, String category, String destination) {
         if (n == null || n < 1) {
             throw new InvalidNValueException(
                     message("card.n-value.invalid", n));
         }
-        return cardRepository.findByCategory(category).stream()
-                .limit(n)
-                .map(mapper::cardToDto)
-                .toList();
+
+        Pageable limit = PageRequest.of(0, n);
+
+        List<Card> cards = (category == null || category.isBlank())
+                ? cardRepository.findRandomByDestination(destination, limit)
+                : cardRepository.findRandomByDestinationAndCategory(destination, category, limit);
+
+        return cards.stream().map(mapper::cardToDto).toList();
     }
 
     public CardDto update(Integer id, CardDto dto) {
