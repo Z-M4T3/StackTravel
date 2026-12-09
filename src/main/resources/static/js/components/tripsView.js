@@ -102,7 +102,7 @@ export function renderTripsView(container) {
                   ${trip.publicKey ? `
                     <div class="trip-meta-row">
                       <img src="assets/icons/check.svg" alt="" width="14" height="14" />
-                      <span>Kulcs: ${escapeHtml(trip.publicKey)}</span>
+                      <span>Megosztási kulcs: ${escapeHtml(trip.publicKey)}</span>
                     </div>
                   ` : ''}
                 </div>
@@ -263,11 +263,6 @@ export function openTripModal(tripToEdit = null) {
       <form id="form-trip-modal">
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label" for="trip-public-key">Utazás neve / egyedi kulcs (opcionális)</label>
-            <input class="form-input" id="trip-public-key" type="text" maxlength="255" placeholder="pl. roma-2026" value="${escapeHtml(tripToEdit && tripToEdit.publicKey ? tripToEdit.publicKey : '')}" />
-            <div class="form-help">Egyedi azonosító kulcs az adatbázisban. Üresen is hagyható.</div>
-          </div>
-          <div class="form-group">
             <label class="form-label" for="trip-start-date">Kezdő dátum</label>
             <input class="form-input" id="trip-start-date" type="date" required value="${tripToEdit ? tripToEdit.startDate : today}" />
           </div>
@@ -302,7 +297,7 @@ export function openTripModal(tripToEdit = null) {
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const submitBtn = modalOverlay.querySelector('#trip-modal-submit');
-    const publicKey = form.querySelector('#trip-public-key').value.trim();
+    const publicKey = isEditing ? (tripToEdit.publicKey || null) : null;
     const startDate = startInput.value;
     const endDate = endInput.value || startDate;
 

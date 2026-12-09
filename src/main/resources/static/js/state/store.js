@@ -78,8 +78,8 @@ class Store {
 
   getTripDisplayTitle(trip) {
     if (!trip) return '';
-    if (trip.publicKey && trip.publicKey.trim()) {
-      return trip.publicKey.trim();
+    if (trip.name && trip.name.trim()) {
+      return trip.name.trim();
     }
     return `Utazás #${trip.id}`;
   }
@@ -618,7 +618,7 @@ class Store {
         name: (card.name || 'Új program').slice(0, 255),
         description: card.description || '',
         category: this.resolveValidDatabaseCategory(card.category),
-        location: (card.location || card.destination || trip.publicKey || 'Ismeretlen hely').slice(0, 255),
+        location: (card.location || card.destination || 'Ismeretlen hely').slice(0, 255),
         destination: (card.destination || this.state.filters.destination || CONFIG.DEFAULT_DESTINATION).slice(0, 255),
         webpage: card.webpage ? card.webpage.slice(0, 255) : null,
         duration: card.duration ? String(card.duration).slice(0, 255) : `${chosenDuration} perc`,
