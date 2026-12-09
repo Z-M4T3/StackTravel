@@ -31,7 +31,7 @@ export function renderSearchBar(container, onActionCallback) {
         <span>${isGenerating ? 'Betöltés...' : 'Keresés'}</span>
       </button>
       <button id="btn-ai-generate-cards" class="btn-secondary btn-ai-generate" type="button" ${isGenerating ? 'disabled' : ''}>
-        <span>AI generálás</span>
+        <span>MI generálás</span>
       </button>
       ${isLoggedIn ? `
         <button id="btn-create-custom-card" class="btn-secondary btn-ai-generate" type="button" ${isGenerating ? 'disabled' : ''}>
@@ -185,7 +185,7 @@ export function openCustomCardModal() {
             <input class="form-input" id="cc-webpage" type="url" maxlength="255" placeholder="https://..." />
           </div>
           <div class="form-group">
-            <label class="form-label" for="cc-picture">Kép URL (opcionális)</label>
+            <label class="form-label" for="cc-picture">Kép webcíme (opcionális)</label>
             <input class="form-input" id="cc-picture" type="url" maxlength="255" placeholder="https://..." />
           </div>
           ${activeTrip && canEdit && tripDates.length > 0 ? `

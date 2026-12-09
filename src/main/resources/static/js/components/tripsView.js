@@ -352,16 +352,16 @@ export function openTripShareModal(trip) {
       <div class="modal-body">
         <form id="form-share-add" class="share-section-block">
           <div class="form-group">
-            <label class="form-label" for="share-user-id">Felhasználó azonosító (User ID)</label>
+            <label class="form-label" for="share-user-id">Felhasználó azonosítója</label>
             <input class="form-input" id="share-user-id" type="number" min="1" required placeholder="pl. 2" />
-            <div class="form-help">Add meg annak a felhasználónak az ID-ját, akit hozzá szeretnél adni vagy akinek a jogosultságát módosítanád.</div>
+            <div class="form-help">Add meg annak a felhasználónak az azonosítóját, akit hozzá szeretnél adni vagy akinek a jogosultságát módosítanád.</div>
           </div>
           <div class="form-group">
             <label class="form-label" for="share-permission-level">Jogosultsági szint</label>
             <select class="form-input" id="share-permission-level">
-              <option value="VIEWER">Megtekintő (VIEWER)</option>
-              <option value="EDITOR">Szerkesztő (EDITOR)</option>
-              <option value="OWNER">Tulajdonos (OWNER)</option>
+              <option value="VIEWER">Megtekintő</option>
+              <option value="EDITOR">Szerkesztő</option>
+              <option value="OWNER">Tulajdonos</option>
             </select>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -410,7 +410,7 @@ export function openTripShareModal(trip) {
         await tripsService.addUserToTrip(targetUserId, trip.id);
       }
       const updated = await tripsService.changeUserPermission(targetUserId, trip.id, level);
-      showStatus(`Felhasználó #${targetUserId} jogosultsága mentve: ${formatPermissionHungarian(updated.permissionLevel)} (${updated.permissionLevel}).`);
+      showStatus(`A(z) #${targetUserId} felhasználó jogosultsága mentve: ${formatPermissionHungarian(updated.permissionLevel)}.`);
       showToast('Megosztási jogosultság frissítve.');
     } catch (err) {
       showStatus(err.message || 'Nem sikerült módosítani a jogosultságot.');
@@ -426,7 +426,7 @@ export function openTripShareModal(trip) {
     try {
       const info = await tripsService.getUserTrip(targetUserId, trip.id);
       permSelect.value = info.permissionLevel;
-      showStatus(`Felhasználó #${targetUserId} jelenlegi jogosultsága: ${formatPermissionHungarian(info.permissionLevel)} (${info.permissionLevel}).`);
+      showStatus(`A(z) #${targetUserId} felhasználó jelenlegi jogosultsága: ${formatPermissionHungarian(info.permissionLevel)}.`);
     } catch (err) {
       showStatus(err.message || 'A felhasználó nincs hozzárendelve ehhez az utazáshoz.');
     }

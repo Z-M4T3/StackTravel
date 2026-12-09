@@ -23,7 +23,7 @@ export function renderTripPanel(container) {
   if (!user) {
     container.innerHTML = `
       <div class="logo-container">
-        <img src="assets/images/logo.svg" alt="StackTravel Logo" width="250" height="32" />
+        <img src="assets/images/logo.svg" alt="StackTravel logó" width="250" height="32" />
       </div>
       <div class="trip-empty-panel">
         <div class="trip-empty-title">Jelentkezz be a tervezéshez</div>
@@ -47,7 +47,7 @@ export function renderTripPanel(container) {
   if (!trip) {
     container.innerHTML = `
       <div class="logo-container">
-        <img src="assets/images/logo.svg" alt="StackTravel Logo" width="250" height="32" />
+        <img src="assets/images/logo.svg" alt="StackTravel logó" width="250" height="32" />
       </div>
       <div class="trip-empty-panel">
         <div class="trip-empty-title">Nincs aktív utazás</div>
@@ -79,7 +79,7 @@ export function renderTripPanel(container) {
 
   container.innerHTML = `
     <div class="logo-container">
-      <img src="assets/images/logo.svg" alt="StackTravel Logo" width="250" height="32" />
+      <img src="assets/images/logo.svg" alt="StackTravel logó" width="250" height="32" />
     </div>
 
     <div class="trip-header">
@@ -173,7 +173,7 @@ export function renderTripPanel(container) {
                         ${(item.card && item.card.category) ? `<span class="category-tag-sm">${escapeHtml(item.card.category)}</span>` : ''}
                         ${(item.card && item.card.webpage) ? `
                           <a href="${escapeHtml(item.card.webpage)}" target="_blank" rel="noopener noreferrer" class="itinerary-link" title="Weboldal megnyitása" onclick="event.stopPropagation()">
-                            link
+                            weboldal
                           </a>
                         ` : ''}
                       </div>

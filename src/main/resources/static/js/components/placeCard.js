@@ -76,7 +76,7 @@ export function renderPlaceCard(place, availableDates = []) {
     </div>
   ` : '';
 
-  const sourceLabel = place.source === 'db' ? 'Adatbázis' : 'AI javaslat';
+  const sourceLabel = place.source === 'db' ? 'Adatbázis' : 'MI javaslat';
 
   cardElement.innerHTML = `
     <div class="place-card-image-wrap">

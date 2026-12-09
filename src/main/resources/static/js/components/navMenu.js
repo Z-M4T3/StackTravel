@@ -78,7 +78,7 @@ export function renderNavMenu(container) {
     <div class="auth-toggle-box">
       <div class="auth-mode-badge">
         <span class="mode-dot ${user ? 'online' : 'guest'}"></span>
-        <span>${user ? `Adatbázis kapcsolat (ID: #${user.id})` : 'Nincs bejelentkezve'}</span>
+        <span>${user ? `Adatbázis kapcsolat (Azonosító: #${user.id})` : 'Nincs bejelentkezve'}</span>
       </div>
     </div>
   `;
@@ -206,7 +206,7 @@ export function openAuthModal(mode, extraParams = {}) {
               <input class="form-input" id="reg-birth" type="date" />
             </div>
             <div class="form-group">
-              <label class="form-label" for="reg-picture">Profilkép URL (opcionális)</label>
+              <label class="form-label" for="reg-picture">Profilkép webcíme (opcionális)</label>
               <input class="form-input" id="reg-picture" type="url" placeholder="https://..." />
             </div>
           </div>
@@ -256,12 +256,12 @@ export function openAuthModal(mode, extraParams = {}) {
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center;">
               <button type="button" id="btn-back-to-login" class="link-text-btn">Vissza a belépéshez</button>
-              <button type="button" id="btn-have-reset-token" class="link-text-btn">Már van visszaállító tokenem</button>
+              <button type="button" id="btn-have-reset-token" class="link-text-btn">Már van visszaállító kódom</button>
             </div>
           </div>
           <div class="modal-footer">
             <button class="btn-secondary" type="button" id="modal-cancel">Mégse</button>
-            <button class="btn-primary" type="submit" id="btn-forgot-submit">Link küldése</button>
+            <button class="btn-primary" type="submit" id="btn-forgot-submit">Hivatkozás küldése</button>
           </div>
         </form>
       </div>
@@ -278,7 +278,7 @@ export function openAuthModal(mode, extraParams = {}) {
       submitBtn.disabled = true;
       try {
         const msg = await authService.requestPasswordReset(email);
-        showToast(typeof msg === 'string' && msg ? msg : 'A visszaállító linket elküldtük.');
+        showToast(typeof msg === 'string' && msg ? msg : 'A visszaállító hivatkozást elküldtük.');
         openAuthModal('reset-confirm');
       } catch (err) {
         showToast(err.message || 'Nem sikerült elindítani a jelszó visszaállítást.');
@@ -298,8 +298,8 @@ export function openAuthModal(mode, extraParams = {}) {
         <form id="form-reset-confirm">
           <div class="modal-body">
             <div class="form-group">
-              <label class="form-label" for="reset-token">Visszaállító token</label>
-              <input class="form-input" id="reset-token" type="text" required value="${escapeHtml(prefillToken)}" placeholder="E-mailben kapott token" />
+              <label class="form-label" for="reset-token">Visszaállító kód</label>
+              <input class="form-input" id="reset-token" type="text" required value="${escapeHtml(prefillToken)}" placeholder="E-mailben kapott kód" />
             </div>
             <div class="form-group">
               <label class="form-label" for="reset-new-password">Új jelszó</label>
@@ -326,7 +326,7 @@ export function openAuthModal(mode, extraParams = {}) {
         showToast('A jelszó sikeresen frissítve! Most már bejelentkezhetsz.');
         openAuthModal('login');
       } catch (err) {
-        showToast(err.message || 'Érvénytelen token vagy jelszó.');
+        showToast(err.message || 'Érvénytelen kód vagy jelszó.');
         submitBtn.disabled = false;
       }
     });
@@ -334,7 +334,7 @@ export function openAuthModal(mode, extraParams = {}) {
     modalOverlay.innerHTML = `
       <div class="modal-box modal-box-wide">
         <div class="modal-header">
-          <h3 class="modal-title">Felhasználói Profil (ID: #${user.id})</h3>
+          <h3 class="modal-title">Felhasználói profil (Azonosító: #${user.id})</h3>
           <button class="modal-close-btn" id="modal-close" type="button">
             <img src="assets/icons/close.svg" alt="" width="16" height="16" />
           </button>
@@ -368,7 +368,7 @@ export function openAuthModal(mode, extraParams = {}) {
                 <input class="form-input" id="prof-birth" type="date" value="${escapeHtml(user.birthDate || '')}" />
               </div>
               <div class="form-group">
-                <label class="form-label" for="prof-picture">Profilkép URL</label>
+                <label class="form-label" for="prof-picture">Profilkép webcíme</label>
                 <input class="form-input" id="prof-picture" type="text" value="${escapeHtml(user.picture || '')}" placeholder="https://..." />
               </div>
             </div>

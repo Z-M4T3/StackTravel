@@ -1,5 +1,40 @@
 import { CONFIG } from '../config.js';
 
+function localizeErrorMessage(status, errorCode, rawMessage) {
+  const msg = rawMessage ? String(rawMessage).trim() : '';
+
+  if (errorCode === 'INCORRECT_PASSWORD' || msg === 'Invalid username or password.') {
+    return 'Hibás felhasználónév, e-mail cím vagy jelszó.';
+  }
+  if (errorCode === 'INVALID_REQUEST' || msg === 'Invalid request data.') {
+    return 'Érvénytelen kérésadatok.';
+  }
+  if (errorCode === 'DATA_CONFLICT' || msg === 'The operation conflicts with existing data.') {
+    return 'A művelet ütközik meglévő adatokkal az adatbázisban.';
+  }
+  if (errorCode === 'INVALID_JSON' || msg.includes('contains invalid JSON')) {
+    return 'Hibás formátumú kérés érkezett a szerverhez.';
+  }
+  if (errorCode === 'INTERNAL_ERROR' || msg === 'Unexpected error occurred') {
+    return 'Váratlan szerverhiba történt. Kérjük, próbáld meg később.';
+  }
+  if (errorCode === 'VALIDATION_ERROR') {
+    return 'Kérjük, ellenőrizd a megadott mezőket. Valamelyik adat érvénytelen.';
+  }
+
+  if (msg && !/^HTTP \d+$/.test(msg) && msg !== 'Bad Request' && msg !== 'Unauthorized' && msg !== 'Forbidden' && msg !== 'Not Found' && msg !== 'Conflict' && msg !== 'Internal Server Error') {
+    return msg;
+  }
+
+  if (status === 400) return 'Hibás kérés. Ellenőrizd a megadott adatokat.';
+  if (status === 401) return 'A művelethez bejelentkezés szükséges, vagy lejárt a munkameneted.';
+  if (status === 403) return 'Nincs jogosultságod ehhez a művelethez.';
+  if (status === 404) return 'A kért erőforrás nem található.';
+  if (status === 409) return 'Az adat már létezik vagy ütközik egy meglévő bejegyzéssel.';
+  if (status >= 500) return 'Szerverhiba történt. Kérjük, próbáld újra később.';
+  return 'Hiba történt a szerverrel való kommunikáció során.';
+}
+
 class ApiClient {
   constructor() {
     this.baseUrl = CONFIG.API_BASE_URL;
@@ -14,6 +49,7 @@ class ApiClient {
     const token = this.getToken();
 
     const headers = {
+      'Accept-Language': 'hu',
       ...(options.body !== undefined && !options.isPlainText ? { 'Content-Type': 'application/json' } : {}),
       ...(options.isPlainText ? { 'Content-Type': 'text/plain; charset=UTF-8' } : {}),
       ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
@@ -38,23 +74,23 @@ class ApiClient {
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        let errorMessage = `HTTP ${response.status}`;
+        let rawMessage = '';
         let errorCode = null;
         try {
           const contentType = response.headers.get('content-type') || '';
           if (contentType.includes('application/json')) {
             const errorJson = await response.json();
-            errorMessage = errorJson.message || errorJson.error || errorMessage;
+            rawMessage = errorJson.message || errorJson.error || '';
             errorCode = errorJson.code || null;
           } else {
             const errorText = await response.text();
             if (errorText) {
-              errorMessage = errorText;
+              rawMessage = errorText;
             }
           }
         } catch {
         }
-        const err = new Error(errorMessage);
+        const err = new Error(localizeErrorMessage(response.status, errorCode, rawMessage));
         err.status = response.status;
         err.code = errorCode;
         throw err;
@@ -82,6 +118,11 @@ class ApiClient {
         const timeoutErr = new Error('A szerver nem válaszolt időben.');
         timeoutErr.status = 408;
         throw timeoutErr;
+      }
+      if (error instanceof TypeError) {
+        const netErr = new Error('Nem sikerült csatlakozni a szerverhez. Ellenőrizd a kapcsolatot.');
+        netErr.status = 0;
+        throw netErr;
       }
       throw error;
     }

@@ -58,7 +58,7 @@ function updatePlacesList() {
     if (places.length === 0) {
       resultsCount.textContent = `0 találat (${filters.destination})`;
     } else {
-      const sourceText = state.placesSource === 'db' ? 'Adatbázis' : 'AI javaslat';
+      const sourceText = state.placesSource === 'db' ? 'Adatbázis' : 'MI javaslat';
       resultsCount.textContent = `${places.length} program (${filters.destination} | ${sourceText})`;
     }
   }
