@@ -1,28 +1,39 @@
-import { localCache } from './localCache.js';
 import { authService } from '../api/authService.js';
 import { tripsService } from '../api/tripsService.js';
-import { placesService } from '../api/placesService.js';
-import { syncManager } from './syncManager.js';
+import { placesService, parseDurationToMinutes } from '../api/placesService.js';
+import { categoriesService } from '../api/categoriesService.js';
 import { CONFIG } from '../config.js';
+import {
+  addDaysToDate,
+  extractDateOnly,
+  extractTimeHHMM,
+  generateDateRange,
+  minutesToTime,
+  timeToMinutes,
+  toLocalDateTime
+} from '../utils/domHelpers.js';
 
 class Store {
   constructor() {
     this.listeners = new Set();
     this.state = {
       user: null,
+      categories: [],
+      categoryPhotoMap: {},
       trips: [],
+      tripCardCounts: {},
       activeTrip: null,
       tripItems: [],
       filters: {
         destination: CONFIG.DEFAULT_DESTINATION,
         category: 'Összes',
-        query: '',
         isGenerating: false
       },
       places: [],
+      placesSource: 'empty',
       generationError: null,
       activeView: 'planner',
-      isSyncing: false
+      isLoadingTrips: false
     };
   }
 
@@ -41,92 +52,207 @@ class Store {
     }
   }
 
+  getAvailableCategoryNames() {
+    if (this.state.categories.length > 0) {
+      return ['Összes', ...this.state.categories.map(c => c.name)];
+    }
+    return [...CONFIG.FALLBACK_CATEGORIES];
+  }
+
+  resolveValidDatabaseCategory(categoryName) {
+    if (!categoryName || typeof categoryName !== 'string' || !categoryName.trim()) {
+      return null;
+    }
+    if (this.state.categories.length === 0) {
+      return null;
+    }
+    const target = categoryName.trim().toLowerCase();
+    const match = this.state.categories.find(c => c.name && c.name.toLowerCase() === target);
+    return match ? match.name : null;
+  }
+
+  canEditTrip(trip = this.state.activeTrip) {
+    if (!this.state.user || !trip) return false;
+    return String(trip.permissionLevel || 'OWNER').toUpperCase() !== 'VIEWER';
+  }
+
+  getTripDisplayTitle(trip) {
+    if (!trip) return '';
+    if (trip.publicKey && trip.publicKey.trim()) {
+      return trip.publicKey.trim();
+    }
+    return `Utazás #${trip.id}`;
+  }
+
+  handlePossibleAuthError(err) {
+    if (err && err.status === 401) {
+      this.handleLogout();
+      return true;
+    }
+    return false;
+  }
+
   async init() {
-    const user = authService.getCurrentUser();
-    this.state.user = user;
-
-    let trips = [];
-    if (user) {
+    if (authService.hasToken()) {
       try {
-        const apiTrips = await tripsService.getTrips();
-        if (Array.isArray(apiTrips) && apiTrips.length > 0) {
-          const validApiTrips = apiTrips.map(t => {
-            const startDate = t.startDate || new Date().toISOString().split('T')[0];
-            const dates = Array.isArray(t.dates) && t.dates.length > 0 ? t.dates : [startDate];
-            return {
-              ...t,
-              title: t.title || 'Utazás',
-              destination: t.destination || CONFIG.DEFAULT_DESTINATION,
-              startDate,
-              endDate: t.endDate || startDate,
-              dates
-            };
-          });
-          trips = validApiTrips;
-          localCache.saveTrips(trips);
-        } else {
-          trips = localCache.getTrips();
+        const user = await authService.getProfile();
+        this.state.user = user;
+        await this.loadCategories();
+        await this.loadTrips();
+      } catch (err) {
+        if (err && err.status === 401) {
+          authService.clearToken();
         }
-      } catch {
-        trips = localCache.getTrips();
+        this.state.user = null;
+        this.state.trips = [];
+        this.state.activeTrip = null;
+        this.state.tripItems = [];
       }
-    } else {
-      trips = localCache.getTrips();
     }
 
-    this.state.trips = trips;
-
-    let activeTrip = localCache.getActiveTrip();
-    if (activeTrip && !trips.some(t => t.id === activeTrip.id)) {
-      activeTrip = trips.length > 0 ? trips[0] : null;
-      localCache.saveActiveTrip(activeTrip);
-    }
-
-    this.state.activeTrip = activeTrip;
-
-    if (activeTrip && activeTrip.destination) {
-      this.state.filters.destination = activeTrip.destination;
-    }
-
-    if (activeTrip) {
-      let items = [];
-      if (user) {
-        try {
-          const apiItems = await tripsService.getTripItems(activeTrip.id);
-          if (Array.isArray(apiItems) && apiItems.length > 0) {
-            items = apiItems;
-            localCache.saveTripItems(activeTrip.id, items);
-          } else {
-            items = localCache.getTripItems(activeTrip.id);
-          }
-        } catch {
-          items = localCache.getTripItems(activeTrip.id);
-        }
+    if (this.state.user) {
+      if (this.state.trips.length === 0) {
+        this.state.activeView = 'trips';
       } else {
-        items = localCache.getTripItems(activeTrip.id);
+        this.state.activeView = 'planner';
       }
-      this.state.tripItems = items;
+    } else {
       this.state.activeView = 'planner';
-    } else {
-      this.state.tripItems = [];
-      this.state.activeView = trips.length === 0 ? 'trips' : 'planner';
-    }
-
-    const cachedCardsData = placesService.getCachedCards();
-    if (cachedCardsData && cachedCardsData.cards && cachedCardsData.cards.length > 0) {
-      this.state.places = cachedCardsData.cards;
-      if (cachedCardsData.destination) {
-        this.state.filters.destination = cachedCardsData.destination;
-      }
-    } else {
-      const initialDest = this.state.filters.destination || CONFIG.DEFAULT_DESTINATION;
-      await this.generateCards(initialDest, this.state.filters.category);
     }
 
     this.notify('init');
+
+    const dest = this.inferInitialDestination();
+    this.state.filters.destination = dest;
+    await this.searchCards(dest, this.state.filters.category);
   }
 
-  async setFilters(filtersUpdate) {
+  inferInitialDestination() {
+    const firstCardWithDest = this.state.tripItems.find(it => it.card && it.card.destination);
+    if (firstCardWithDest) {
+      return firstCardWithDest.card.destination;
+    }
+    return this.state.filters.destination || CONFIG.DEFAULT_DESTINATION;
+  }
+
+  async loadCategories() {
+    if (!this.state.user) {
+      this.state.categories = [];
+      this.state.categoryPhotoMap = {};
+      this.notify('categories');
+      return [];
+    }
+
+    try {
+      const list = await categoriesService.getAllCategories();
+      this.state.categories = list;
+      const map = {};
+      list.forEach(cat => {
+        if (cat && cat.name && cat.photo) {
+          map[cat.name] = cat.photo;
+          map[cat.name.toLowerCase()] = cat.photo;
+        }
+      });
+      this.state.categoryPhotoMap = map;
+      this.notify('categories');
+      return list;
+    } catch (err) {
+      this.handlePossibleAuthError(err);
+      this.state.categories = [];
+      this.state.categoryPhotoMap = {};
+      return [];
+    }
+  }
+
+  async loadTrips(preferredTripId = null) {
+    if (!this.state.user || !this.state.user.id) {
+      this.state.trips = [];
+      this.state.tripCardCounts = {};
+      this.state.activeTrip = null;
+      this.state.tripItems = [];
+      this.notify('trips');
+      this.notify('activeTrip');
+      this.notify('tripItems');
+      return [];
+    }
+
+    this.state.isLoadingTrips = true;
+    this.notify('trips');
+
+    try {
+      const trips = await tripsService.getUserTrips(this.state.user.id);
+      this.state.trips = trips;
+
+      const countEntries = await Promise.allSettled(
+        trips.map(async trip => {
+          const rawCards = await tripsService.getTripCards(trip.id, trip.dates, this.state.categoryPhotoMap);
+          return [trip.id, rawCards];
+        })
+      );
+
+      const counts = {};
+      const cardsByTrip = new Map();
+      countEntries.forEach(entry => {
+        if (entry.status === 'fulfilled') {
+          const [tid, list] = entry.value;
+          counts[tid] = list.length;
+          cardsByTrip.set(tid, list);
+        }
+      });
+      this.state.tripCardCounts = counts;
+
+      const targetId = preferredTripId !== null
+        ? preferredTripId
+        : (this.state.activeTrip ? this.state.activeTrip.id : null);
+
+      let nextActive = trips.find(t => t.id === targetId) || null;
+      if (!nextActive && trips.length > 0) {
+        nextActive = trips[0];
+      }
+
+      this.state.activeTrip = nextActive;
+      this.state.tripItems = nextActive ? (cardsByTrip.get(nextActive.id) || []) : [];
+      this.state.isLoadingTrips = false;
+
+      this.notify('trips');
+      this.notify('activeTrip');
+      this.notify('tripItems');
+      return trips;
+    } catch (err) {
+      this.state.isLoadingTrips = false;
+      this.handlePossibleAuthError(err);
+      this.notify('trips');
+      throw err;
+    }
+  }
+
+  async loadActiveTripCards() {
+    if (!this.state.user || !this.state.activeTrip) {
+      this.state.tripItems = [];
+      this.notify('tripItems');
+      return [];
+    }
+
+    try {
+      const items = await tripsService.getTripCards(
+        this.state.activeTrip.id,
+        this.state.activeTrip.dates,
+        this.state.categoryPhotoMap
+      );
+      this.state.tripItems = items;
+      this.state.tripCardCounts = {
+        ...this.state.tripCardCounts,
+        [this.state.activeTrip.id]: items.length
+      };
+      this.notify('tripItems');
+      return items;
+    } catch (err) {
+      this.handlePossibleAuthError(err);
+      throw err;
+    }
+  }
+
+  setFilters(filtersUpdate) {
     this.state.filters = {
       ...this.state.filters,
       ...filtersUpdate
@@ -134,19 +260,68 @@ class Store {
     this.notify('filters');
   }
 
-  setPlaces(places) {
-    this.state.places = places;
-    this.notify('places');
-  }
-
   setActiveView(view) {
     this.state.activeView = view;
     this.notify('activeView');
   }
 
-  async generateCards(destination, category = null) {
-    const dest = (destination || this.state.filters.destination || CONFIG.DEFAULT_DESTINATION).trim();
-    const cat = category !== undefined ? category : this.state.filters.category;
+  async searchCards(destination, category = null) {
+    const dest = (destination !== undefined ? destination : this.state.filters.destination || CONFIG.DEFAULT_DESTINATION).trim();
+    const cat = category !== null && category !== undefined ? category : this.state.filters.category;
+
+    if (!dest) {
+      this.state.places = [];
+      this.state.placesSource = 'empty';
+      this.state.generationError = 'Kérjük, adj meg egy úti célt a kereséshez.';
+      this.notify('places');
+      return [];
+    }
+
+    this.state.filters.destination = dest;
+    this.state.filters.category = cat;
+    this.state.filters.isGenerating = true;
+    this.state.generationError = null;
+    this.notify('generating');
+
+    if (this.state.user) {
+      try {
+        const dbCards = await placesService.getDatabaseCards(
+          dest,
+          cat,
+          CONFIG.CARD_GENERATION_COUNT,
+          this.state.categoryPhotoMap
+        );
+        if (dbCards.length > 0) {
+          this.state.places = dbCards;
+          this.state.placesSource = 'db';
+          this.state.generationError = null;
+          this.state.filters.isGenerating = false;
+          this.notify('places');
+          return dbCards;
+        }
+      } catch (err) {
+        if (this.handlePossibleAuthError(err)) {
+          this.state.filters.isGenerating = false;
+          this.notify('places');
+          return [];
+        }
+      }
+    }
+
+    return await this.generateAICards(dest, cat);
+  }
+
+  async generateAICards(destination, category = null) {
+    const dest = (destination !== undefined ? destination : this.state.filters.destination || CONFIG.DEFAULT_DESTINATION).trim();
+    const cat = category !== null && category !== undefined ? category : this.state.filters.category;
+
+    if (!dest) {
+      this.state.places = [];
+      this.state.placesSource = 'empty';
+      this.state.generationError = 'Kérjük, adj meg egy úti célt a generáláshoz.';
+      this.notify('places');
+      return [];
+    }
 
     this.state.filters.destination = dest;
     this.state.filters.category = cat;
@@ -155,129 +330,188 @@ class Store {
     this.notify('generating');
 
     try {
-      const cards = await placesService.generateCards(dest, cat, CONFIG.CARD_GENERATION_COUNT);
+      const cards = await placesService.generateCards(
+        dest,
+        cat,
+        CONFIG.CARD_GENERATION_COUNT,
+        this.state.categoryPhotoMap
+      );
       this.state.places = cards;
+      this.state.placesSource = cards.length > 0 ? 'ai' : 'empty';
       this.state.generationError = null;
       this.state.filters.isGenerating = false;
       this.notify('places');
       return cards;
     } catch (err) {
       this.state.places = [];
-      this.state.generationError = err.message || 'Hiba történt a kártyák generálása közben.';
+      this.state.placesSource = 'empty';
+      this.state.generationError = err.message || 'Hiba történt a kártyák lekérése közben.';
       this.state.filters.isGenerating = false;
       this.notify('places');
       return [];
     }
   }
 
-  async createTrip({ title, destination, startDate, endDate }) {
-    const dates = [];
-    if (startDate) {
-      let current = new Date(startDate);
-      const end = endDate ? new Date(endDate) : new Date(startDate);
-
-      if (end >= current) {
-        while (current <= end) {
-          const y = current.getFullYear();
-          const m = String(current.getMonth() + 1).padStart(2, '0');
-          const d = String(current.getDate()).padStart(2, '0');
-          dates.push(`${y}-${m}-${d}`);
-          current.setDate(current.getDate() + 1);
-        }
-      } else {
-        dates.push(startDate);
-      }
+  async createCustomCard(cardData, targetCardDay = null) {
+    if (!this.state.user) {
+      throw new Error('A saját kártya létrehozásához bejelentkezés szükséges.');
     }
 
-    const tripDestination = (destination || CONFIG.DEFAULT_DESTINATION).trim();
-    const newTrip = {
-      id: Date.now(),
-      title: title.trim(),
-      destination: tripDestination,
-      startDate,
-      endDate: endDate || startDate,
-      dates: dates.length > 0 ? dates : [startDate]
+    const dto = {
+      name: cardData.name.trim(),
+      description: cardData.description ? cardData.description.trim() : '',
+      category: this.resolveValidDatabaseCategory(cardData.category),
+      location: cardData.location.trim(),
+      destination: cardData.destination.trim(),
+      webpage: cardData.webpage ? cardData.webpage.trim() : null,
+      duration: cardData.duration ? cardData.duration.trim() : null,
+      picture: cardData.picture ? cardData.picture.trim() : null
     };
 
-    if (this.state.user) {
-      try {
-        const created = await tripsService.createTrip(newTrip);
-        if (created && created.id) {
-          newTrip.id = created.id;
-        }
-      } catch {
-      }
+    const created = await placesService.createCard(dto);
+    const normalized = {
+      ...created,
+      tempId: `db-${created.id}`,
+      source: 'db',
+      picture: created.picture || placesService.getCategoryImage(created.category, this.state.categoryPhotoMap)
+    };
+
+    this.state.places = [normalized, ...this.state.places];
+    this.state.placesSource = 'db';
+    this.notify('places');
+
+    if (targetCardDay && this.state.activeTrip && this.canEditTrip()) {
+      await this.addCardToTrip(normalized, Number(targetCardDay));
     }
 
-    const updatedTrips = localCache.addTrip(newTrip);
-    localCache.saveActiveTrip(newTrip);
+    return normalized;
+  }
 
-    this.state.trips = updatedTrips;
-    this.state.activeTrip = newTrip;
+  async createTrip({ publicKey, startDate, endDate }) {
+    if (!this.state.user || !this.state.user.id) {
+      throw new Error('Utazás létrehozásához be kell jelentkezned.');
+    }
+
+    const created = await tripsService.createTrip(this.state.user.id, {
+      publicKey,
+      startDate,
+      endDate: endDate || startDate
+    });
+
+    this.state.trips = [...this.state.trips, created];
+    this.state.tripCardCounts = {
+      ...this.state.tripCardCounts,
+      [created.id]: 0
+    };
+    this.state.activeTrip = created;
     this.state.tripItems = [];
     this.state.activeView = 'planner';
-    this.state.filters.destination = tripDestination;
 
     this.notify('trips');
     this.notify('activeTrip');
     this.notify('tripItems');
     this.notify('activeView');
 
-    this.generateCards(tripDestination, this.state.filters.category);
-
-    return newTrip;
+    return created;
   }
 
-  async updateTrip(updatedTrip) {
-    if (this.state.user) {
-      try {
-        await tripsService.updateTrip(updatedTrip.id, updatedTrip);
-      } catch {
+  async updateTrip(tripId, { publicKey, startDate, endDate }) {
+    if (!this.state.user) {
+      throw new Error('Bejelentkezés szükséges.');
+    }
+
+    const existing = this.state.trips.find(t => t.id === tripId);
+    const permissionLevel = existing ? existing.permissionLevel : 'OWNER';
+    const newDates = generateDateRange(startDate, endDate || startDate);
+    const newMaxDay = newDates.length;
+
+    const existingCards = await tripsService.getTripCards(
+      tripId,
+      existing ? existing.dates : newDates,
+      this.state.categoryPhotoMap
+    );
+
+    const overflowCards = existingCards.filter(item => item.cardDay > newMaxDay);
+    for (const item of overflowCards) {
+      await tripsService.removeCardFromTrip(tripId, item.cardId);
+    }
+
+    const updated = await tripsService.updateTrip(
+      tripId,
+      { publicKey, startDate, endDate: endDate || startDate },
+      permissionLevel
+    );
+
+    const remainingCards = existingCards.filter(item => item.cardDay <= newMaxDay);
+    for (const item of remainingCards) {
+      const targetDate = updated.dates[item.cardDay - 1];
+      if (item.startTime && targetDate) {
+        const hhmm = extractTimeHHMM(item.startTime);
+        const currentDatePart = extractDateOnly(item.startTime);
+        if (hhmm && currentDatePart !== targetDate) {
+          await tripsService.updateCardInTrip(tripId, item.cardId, {
+            tripId,
+            cardId: item.cardId,
+            cardDay: item.cardDay,
+            startTime: toLocalDateTime(targetDate, hhmm),
+            duration: item.duration
+          });
+        }
       }
     }
 
-    const updatedTrips = localCache.updateTrip(updatedTrip);
-    this.state.trips = updatedTrips;
+    this.state.trips = this.state.trips.map(t => (t.id === tripId ? updated : t));
+    this.state.tripCardCounts = {
+      ...this.state.tripCardCounts,
+      [tripId]: remainingCards.length
+    };
 
-    if (this.state.activeTrip && this.state.activeTrip.id === updatedTrip.id) {
-      this.state.activeTrip = updatedTrip;
-      localCache.saveActiveTrip(updatedTrip);
+    if (this.state.activeTrip && this.state.activeTrip.id === tripId) {
+      this.state.activeTrip = updated;
+      await this.loadActiveTripCards();
       this.notify('activeTrip');
     }
 
     this.notify('trips');
+    return updated;
   }
 
   async deleteTrip(tripId) {
-    if (this.state.user) {
-      try {
-        await tripsService.deleteTrip(tripId);
-      } catch {
-      }
+    if (!this.state.user) {
+      throw new Error('Bejelentkezés szükséges.');
     }
 
-    const updatedTrips = localCache.deleteTrip(tripId);
-    this.state.trips = updatedTrips;
+    const trip = this.state.trips.find(t => t.id === tripId);
+    if (trip && String(trip.permissionLevel).toUpperCase() === 'OWNER') {
+      await tripsService.deleteTrip(tripId);
+    } else {
+      await tripsService.removeUserFromTrip(this.state.user.id, tripId);
+    }
+
+    const remaining = this.state.trips.filter(t => t.id !== tripId);
+    const updatedCounts = { ...this.state.tripCardCounts };
+    delete updatedCounts[tripId];
+    this.state.trips = remaining;
+    this.state.tripCardCounts = updatedCounts;
 
     if (this.state.activeTrip && this.state.activeTrip.id === tripId) {
-      const nextActive = updatedTrips.length > 0 ? updatedTrips[0] : null;
+      const nextActive = remaining.length > 0 ? remaining[0] : null;
       this.state.activeTrip = nextActive;
-      this.state.tripItems = nextActive ? localCache.getTripItems(nextActive.id) : [];
-      if (!nextActive) {
+      if (nextActive) {
+        await this.loadActiveTripCards();
+      } else {
+        this.state.tripItems = [];
         this.state.activeView = 'trips';
-      } else if (nextActive.destination) {
-        this.state.filters.destination = nextActive.destination;
-        this.generateCards(nextActive.destination, this.state.filters.category);
+        this.notify('tripItems');
+        this.notify('activeView');
       }
       this.notify('activeTrip');
-      this.notify('tripItems');
-      this.notify('activeView');
     }
 
     this.notify('trips');
   }
 
-  async setActiveTrip(tripOrId) {
+  async setActiveTrip(tripOrId, targetView = null) {
     let trip = tripOrId;
     if (typeof tripOrId === 'number' || typeof tripOrId === 'string') {
       trip = this.state.trips.find(t => t.id === Number(tripOrId)) || null;
@@ -286,196 +520,264 @@ class Store {
     if (!trip) return;
 
     this.state.activeTrip = trip;
-
-    let items = [];
-    if (this.state.user) {
-      try {
-        const apiItems = await tripsService.getTripItems(trip.id);
-        if (Array.isArray(apiItems) && apiItems.length > 0) {
-          items = apiItems;
-          localCache.saveTripItems(trip.id, items);
-        } else {
-          items = localCache.getTripItems(trip.id);
-        }
-      } catch {
-        items = localCache.getTripItems(trip.id);
-      }
-    } else {
-      items = localCache.getTripItems(trip.id);
-    }
-
-    this.state.tripItems = items;
-    this.state.activeView = 'planner';
-
-    if (trip.destination && trip.destination !== this.state.filters.destination) {
-      this.state.filters.destination = trip.destination;
-      this.generateCards(trip.destination, this.state.filters.category);
-    }
-
-    localCache.saveActiveTrip(trip);
-
     this.notify('activeTrip');
-    this.notify('tripItems');
-    this.notify('activeView');
+
+    await this.loadActiveTripCards();
+
+    if (targetView) {
+      this.state.activeView = targetView;
+      this.notify('activeView');
+    }
   }
 
-  async addTripDate(newDate) {
-    if (!this.state.activeTrip) return;
-    if (this.state.activeTrip.dates.includes(newDate)) return;
+  async addTripDay() {
+    if (!this.state.activeTrip) return null;
+    if (!this.canEditTrip()) {
+      throw new Error('Nincs jogosultságod az utazás módosításához.');
+    }
 
-    const dates = [...this.state.activeTrip.dates, newDate].sort();
-    const updatedTrip = { ...this.state.activeTrip, dates, endDate: dates[dates.length - 1] };
+    const trip = this.state.activeTrip;
+    const nextEndDate = addDaysToDate(trip.endDate, 1);
 
-    this.state.activeTrip = updatedTrip;
-    await this.updateTrip(updatedTrip);
-    this.notify('activeTrip');
+    await this.updateTrip(trip.id, {
+      publicKey: trip.publicKey,
+      startDate: trip.startDate,
+      endDate: nextEndDate
+    });
+
+    return nextEndDate;
   }
 
-  async deleteLastTripDate() {
+  async deleteLastTripDay() {
     if (!this.state.activeTrip || this.state.activeTrip.dates.length <= 1) {
       return null;
     }
+    if (!this.canEditTrip()) {
+      throw new Error('Nincs jogosultságod az utazás módosításához.');
+    }
 
-    const dates = [...this.state.activeTrip.dates];
-    const removedDate = dates.pop();
-    const updatedTrip = {
-      ...this.state.activeTrip,
-      dates,
-      endDate: dates[dates.length - 1]
-    };
+    const trip = this.state.activeTrip;
+    const removedDate = trip.dates[trip.dates.length - 1];
+    const newEndDate = trip.dates[trip.dates.length - 2];
 
-    const tripId = this.state.activeTrip.id;
-    const remainingItems = this.state.tripItems.filter(it => it.date !== removedDate);
-
-    this.state.activeTrip = updatedTrip;
-    this.state.tripItems = remainingItems;
-
-    await this.updateTrip(updatedTrip);
-    localCache.saveTripItems(tripId, remainingItems);
-
-    this.notify('activeTrip');
-    this.notify('tripItems');
+    await this.updateTrip(trip.id, {
+      publicKey: trip.publicKey,
+      startDate: trip.startDate,
+      endDate: newEndDate
+    });
 
     return removedDate;
   }
 
-  async addCardToTrip(card, targetDate) {
-    if (!this.state.activeTrip) return null;
-
-    const tripId = this.state.activeTrip.id;
-    const sameDateItems = this.state.tripItems.filter(it => it.date === targetDate);
-    const nextIndex = sameDateItems.length;
-
-    const cardIdNum = (typeof card.id === 'number') ? card.id : (Number(card.id) || null);
-
-    const newItem = {
-      id: Date.now(),
-      tripId,
-      cardId: cardIdNum || card.id,
-      date: targetDate,
-      index: nextIndex,
-      card: {
-        id: cardIdNum || card.id,
-        name: card.name,
-        description: card.description || '',
-        category: card.category || 'Látványosság',
-        location: card.location || '',
-        destination: card.destination || '',
-        duration: card.duration || '',
-        webpage: card.webpage || '',
-        picture: card.picture
+  computeNextDefaultStartTime(cardDay) {
+    const dayItems = this.state.tripItems.filter(it => it.cardDay === cardDay && it.startTime);
+    if (dayItems.length === 0) {
+      return '09:00';
+    }
+    let latestEnd = 9 * 60;
+    dayItems.forEach(it => {
+      const hhmm = extractTimeHHMM(it.startTime);
+      if (hhmm) {
+        const startMins = timeToMinutes(hhmm);
+        const dur = it.duration || CONFIG.DEFAULT_DURATION_MINUTES;
+        const endMins = startMins + dur;
+        if (endMins > latestEnd) {
+          latestEnd = endMins;
+        }
       }
+    });
+    const snapped = Math.ceil(latestEnd / 15) * 15;
+    const clamped = Math.min(22 * 60, Math.max(8 * 60, snapped));
+    return minutesToTime(clamped);
+  }
+
+  async addCardToTrip(card, cardDay, startTimeHHMM = null, durationMinutes = null) {
+    if (!this.state.user) {
+      throw new Error('Program hozzáadásához jelentkezz be.');
+    }
+    if (!this.state.activeTrip) {
+      throw new Error('Nincs kiválasztott aktív utazás.');
+    }
+    if (!this.canEditTrip()) {
+      throw new Error('Nincs jogosultságod programot hozzáadni ehhez az utazáshoz.');
+    }
+
+    const trip = this.state.activeTrip;
+    const dayNum = Math.max(1, Math.min(trip.dates.length, Number(cardDay) || 1));
+    const dayDate = trip.dates[dayNum - 1];
+    const chosenTime = startTimeHHMM || this.computeNextDefaultStartTime(dayNum);
+    const chosenDuration = durationMinutes !== null && durationMinutes !== undefined
+      ? Math.max(15, Math.round(Number(durationMinutes)))
+      : parseDurationToMinutes(card.duration);
+
+    const isExistingDbCard = typeof card.id === 'number' && card.id > 0;
+
+    const requestBody = {
+      cardId: isExistingDbCard ? card.id : null,
+      newCard: isExistingDbCard ? null : {
+        name: (card.name || 'Új program').slice(0, 255),
+        description: card.description || '',
+        category: this.resolveValidDatabaseCategory(card.category),
+        location: (card.location || card.destination || trip.publicKey || 'Ismeretlen hely').slice(0, 255),
+        destination: (card.destination || this.state.filters.destination || CONFIG.DEFAULT_DESTINATION).slice(0, 255),
+        webpage: card.webpage ? card.webpage.slice(0, 255) : null,
+        duration: card.duration ? String(card.duration).slice(0, 255) : `${chosenDuration} perc`,
+        picture: card.picture ? String(card.picture).slice(0, 255) : null
+      },
+      cardDay: dayNum,
+      startTime: toLocalDateTime(dayDate, chosenTime),
+      duration: chosenDuration
     };
 
-    if (this.state.user) {
-      try {
-        const res = await tripsService.addTripItem(tripId, newItem);
-        if (res && res.id) {
-          newItem.id = res.id;
-        }
-      } catch {
-      }
+    const createdTripCard = await tripsService.addCardToTrip(trip.id, requestBody);
+
+    let fullCard;
+    try {
+      fullCard = await placesService.getCardById(createdTripCard.cardId, this.state.categoryPhotoMap);
+    } catch {
+      fullCard = {
+        ...card,
+        id: createdTripCard.cardId
+      };
     }
 
-    const updated = [...this.state.tripItems, newItem];
-    this.state.tripItems = updated;
+    const hydratedItem = {
+      tripId: createdTripCard.tripId,
+      cardId: createdTripCard.cardId,
+      cardDay: createdTripCard.cardDay,
+      date: trip.dates[createdTripCard.cardDay - 1] || dayDate,
+      startTime: createdTripCard.startTime,
+      duration: createdTripCard.duration,
+      card: fullCard
+    };
 
-    localCache.saveTripItems(tripId, updated);
+    this.state.tripItems = [...this.state.tripItems, hydratedItem];
+    this.state.tripCardCounts = {
+      ...this.state.tripCardCounts,
+      [trip.id]: this.state.tripItems.length
+    };
 
     this.notify('tripItems');
-    return newItem;
+    this.notify('trips');
+    return hydratedItem;
   }
 
-  async removeTripItem(itemId) {
-    if (!this.state.activeTrip) return;
-
-    const tripId = this.state.activeTrip.id;
-    const updated = this.state.tripItems.filter(it => it.id !== itemId);
-    this.state.tripItems = updated;
-
-    localCache.saveTripItems(tripId, updated);
-
-    if (this.state.user) {
-      tripsService.removeTripItem(tripId, itemId).catch(() => {});
+  async updateTripCard(cardId, { cardDay, startTimeHHMM, duration }) {
+    if (!this.state.user || !this.state.activeTrip) {
+      throw new Error('Nincs aktív utazás.');
+    }
+    if (!this.canEditTrip()) {
+      throw new Error('Nincs jogosultságod a program módosításához.');
     }
 
+    const trip = this.state.activeTrip;
+    const existing = this.state.tripItems.find(it => it.cardId === cardId);
+    if (!existing) {
+      throw new Error('A kiválasztott program nem található.');
+    }
+
+    const nextDay = cardDay !== undefined ? Math.max(1, Math.min(trip.dates.length, Number(cardDay))) : existing.cardDay;
+    const targetDate = trip.dates[nextDay - 1] || trip.startDate;
+
+    let nextStartTime = null;
+    if (startTimeHHMM === null) {
+      nextStartTime = null;
+    } else if (startTimeHHMM !== undefined) {
+      nextStartTime = toLocalDateTime(targetDate, startTimeHHMM);
+    } else if (existing.startTime) {
+      const existingHHMM = extractTimeHHMM(existing.startTime) || '09:00';
+      nextStartTime = toLocalDateTime(targetDate, existingHHMM);
+    } else {
+      nextStartTime = toLocalDateTime(targetDate, '09:00');
+    }
+
+    const nextDuration = duration !== undefined
+      ? Math.max(15, Math.min(1440, Math.round(Number(duration))))
+      : (existing.duration || CONFIG.DEFAULT_DURATION_MINUTES);
+
+    const dto = {
+      tripId: trip.id,
+      cardId,
+      cardDay: nextDay,
+      startTime: nextStartTime,
+      duration: nextDuration
+    };
+
+    const updatedDto = await tripsService.updateCardInTrip(trip.id, cardId, dto);
+
+    this.state.tripItems = this.state.tripItems.map(it => {
+      if (it.cardId !== cardId) return it;
+      return {
+        ...it,
+        cardDay: updatedDto.cardDay,
+        date: trip.dates[updatedDto.cardDay - 1] || targetDate,
+        startTime: updatedDto.startTime,
+        duration: updatedDto.duration
+      };
+    });
+
     this.notify('tripItems');
+    return updatedDto;
   }
 
-  async reorderTripItems(newItems) {
-    if (!this.state.activeTrip) return;
-
-    const tripId = this.state.activeTrip.id;
-    this.state.tripItems = newItems;
-
-    localCache.saveTripItems(tripId, newItems);
-
-    if (this.state.user) {
-      tripsService.updateItemOrder(tripId, newItems).catch(() => {});
+  async removeTripCard(cardId) {
+    if (!this.state.user || !this.state.activeTrip) {
+      throw new Error('Nincs aktív utazás.');
+    }
+    if (!this.canEditTrip()) {
+      throw new Error('Nincs jogosultságod a program törléséhez.');
     }
 
+    const tripId = this.state.activeTrip.id;
+    await tripsService.removeCardFromTrip(tripId, cardId);
+
+    this.state.tripItems = this.state.tripItems.filter(it => it.cardId !== cardId);
+    this.state.tripCardCounts = {
+      ...this.state.tripCardCounts,
+      [tripId]: this.state.tripItems.length
+    };
+
     this.notify('tripItems');
+    this.notify('trips');
+  }
+
+  async updateUserProfile(profileData) {
+    const updated = await authService.updateProfile(profileData);
+    this.state.user = updated;
+    this.notify('user');
+    return updated;
   }
 
   async handleLogin(user) {
     this.state.user = user;
-    this.state.isSyncing = true;
     this.notify('user');
 
-    if (this.state.activeTrip) {
-      await syncManager.syncOnLogin(this.state.activeTrip.id);
+    await this.loadCategories();
+    await this.loadTrips();
+
+    if (this.state.trips.length === 0) {
+      this.state.activeView = 'trips';
+      this.notify('activeView');
     }
 
-    try {
-      const apiTrips = await tripsService.getTrips();
-      if (Array.isArray(apiTrips) && apiTrips.length > 0) {
-        const validApiTrips = apiTrips.map(t => {
-          const startDate = t.startDate || new Date().toISOString().split('T')[0];
-          const dates = Array.isArray(t.dates) && t.dates.length > 0 ? t.dates : [startDate];
-          return {
-            ...t,
-            title: t.title || 'Utazás',
-            destination: t.destination || CONFIG.DEFAULT_DESTINATION,
-            startDate,
-            endDate: t.endDate || startDate,
-            dates
-          };
-        });
-        this.state.trips = validApiTrips;
-        localCache.saveTrips(validApiTrips);
-      }
-    } catch {
-    }
-
-    this.state.isSyncing = false;
-    this.notify('sync');
-    this.notify('trips');
+    const dest = this.inferInitialDestination();
+    await this.searchCards(dest, this.state.filters.category);
   }
 
-  async handleLogout() {
-    await authService.logout();
+  handleLogout() {
+    authService.logout();
     this.state.user = null;
+    this.state.categories = [];
+    this.state.categoryPhotoMap = {};
+    this.state.trips = [];
+    this.state.tripCardCounts = {};
+    this.state.activeTrip = null;
+    this.state.tripItems = [];
     this.notify('user');
+    this.notify('categories');
+    this.notify('trips');
+    this.notify('activeTrip');
+    this.notify('tripItems');
   }
 }
 

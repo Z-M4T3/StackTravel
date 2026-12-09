@@ -1,83 +1,146 @@
 import { apiClient } from './apiClient.js';
+import { placesService } from './placesService.js';
+import { extractDateOnly, generateDateRange, toLocalDateTime } from '../utils/domHelpers.js';
+
+function normalizeTrip(tripDto, permissionLevel = 'OWNER') {
+  const startDate = extractDateOnly(tripDto.startDate);
+  const endDate = extractDateOnly(tripDto.endDate || tripDto.startDate);
+  const dates = generateDateRange(startDate, endDate);
+  return {
+    id: tripDto.id,
+    publicKey: tripDto.publicKey || null,
+    startDate,
+    endDate,
+    createdAt: tripDto.createdAt || null,
+    permissionLevel,
+    dates
+  };
+}
 
 export const tripsService = {
-  async getTrips() {
-    try {
-      return await apiClient.get('/trips');
-    } catch {
-      return null;
+  normalizeTrip,
+
+  async getUserTrips(userId) {
+    const userTrips = await apiClient.get(`/users/${userId}/trips`);
+    if (!Array.isArray(userTrips) || userTrips.length === 0) {
+      return [];
     }
+
+    const detailed = await Promise.allSettled(
+      userTrips.map(async ut => {
+        const tripDto = await apiClient.get(`/trips/${ut.tripId}`);
+        return normalizeTrip(tripDto, ut.permissionLevel);
+      })
+    );
+
+    return detailed
+      .filter(r => r.status === 'fulfilled' && r.value)
+      .map(r => r.value)
+      .sort((a, b) => a.id - b.id);
   },
 
-  async getActiveTrip() {
-    try {
-      return await apiClient.get('/trips/active');
-    } catch {
-      return null;
-    }
+  async getTripById(tripId, permissionLevel = 'OWNER') {
+    const dto = await apiClient.get(`/trips/${tripId}`);
+    return normalizeTrip(dto, permissionLevel);
   },
 
-  async createTrip(tripData) {
-    try {
-      return await apiClient.post('/trips', tripData);
-    } catch {
-      return tripData;
-    }
+  async createTrip(userId, { publicKey, startDate, endDate }) {
+    const payload = {
+      publicKey: publicKey && publicKey.trim() ? publicKey.trim() : null,
+      startDate: toLocalDateTime(startDate, '00:00:00'),
+      endDate: toLocalDateTime(endDate || startDate, '00:00:00')
+    };
+
+    const created = await apiClient.post('/trips', payload);
+    await apiClient.post(`/users/${userId}/trip/${created.id}`);
+    await apiClient.patch(`/users/${userId}/trip/${created.id}/change-permission/OWNER`);
+
+    return normalizeTrip(created, 'OWNER');
   },
 
-  async updateTrip(tripId, tripData) {
-    try {
-      return await apiClient.put(`/trips/${tripId}`, tripData);
-    } catch {
-      return tripData;
-    }
+  async updateTrip(tripId, { publicKey, startDate, endDate }, permissionLevel = 'OWNER') {
+    const payload = {
+      publicKey: publicKey && publicKey.trim() ? publicKey.trim() : null,
+      startDate: toLocalDateTime(startDate, '00:00:00'),
+      endDate: toLocalDateTime(endDate || startDate, '00:00:00')
+    };
+
+    const updated = await apiClient.put(`/trips/${tripId}`, payload);
+    return normalizeTrip(updated, permissionLevel);
   },
 
   async deleteTrip(tripId) {
-    try {
-      return await apiClient.delete(`/trips/${tripId}`);
-    } catch {
-      return null;
-    }
+    await apiClient.delete(`/trips/${tripId}`);
   },
 
-  async getTripItems(tripId) {
-    try {
-      return await apiClient.get(`/trips/${tripId}/items`);
-    } catch {
-      return null;
-    }
+  async addUserToTrip(userId, tripId) {
+    return await apiClient.post(`/users/${userId}/trip/${tripId}`);
   },
 
-  async addTripItem(tripId, itemData) {
-    try {
-      return await apiClient.post(`/trips/${tripId}/items`, itemData);
-    } catch {
-      return itemData;
-    }
+  async getUserTrip(userId, tripId) {
+    return await apiClient.get(`/users/${userId}/trip/${tripId}`);
   },
 
-  async updateItemOrder(tripId, items) {
-    try {
-      return await apiClient.put(`/trips/${tripId}/reorder`, { items });
-    } catch {
-      return items;
-    }
+  async changeUserPermission(userId, tripId, permissionLevel) {
+    return await apiClient.patch(`/users/${userId}/trip/${tripId}/change-permission/${encodeURIComponent(permissionLevel)}`);
   },
 
-  async removeTripItem(tripId, itemId) {
-    try {
-      return await apiClient.delete(`/trips/${tripId}/items/${itemId}`);
-    } catch {
-      return null;
-    }
+  async removeUserFromTrip(userId, tripId) {
+    return await apiClient.delete(`/users/${userId}/trip/${tripId}`);
   },
 
-  async syncTripItems(tripId, items) {
-    try {
-      return await apiClient.post(`/trips/${tripId}/sync`, { items });
-    } catch {
-      return null;
+  async getTripCards(tripId, tripDates = [], categoryPhotoMap = {}) {
+    const rawList = await apiClient.get(`/trips/${tripId}/cards`);
+    if (!Array.isArray(rawList) || rawList.length === 0) {
+      return [];
     }
+
+    const hydrated = await Promise.allSettled(
+      rawList.map(async tc => {
+        let card = null;
+        try {
+          card = await placesService.getCardById(tc.cardId, categoryPhotoMap);
+        } catch {
+          card = {
+            id: tc.cardId,
+            name: `Program #${tc.cardId}`,
+            description: '',
+            category: '',
+            location: '',
+            destination: '',
+            webpage: '',
+            duration: '',
+            picture: placesService.getCategoryImage(null, categoryPhotoMap)
+          };
+        }
+        const dayIndex = Math.max(1, Number(tc.cardDay) || 1);
+        const date = tripDates[dayIndex - 1] || (tc.startTime ? extractDateOnly(tc.startTime) : tripDates[0] || '');
+        return {
+          tripId: tc.tripId,
+          cardId: tc.cardId,
+          cardDay: dayIndex,
+          date,
+          startTime: tc.startTime || null,
+          duration: tc.duration !== null && tc.duration !== undefined ? Number(tc.duration) : null,
+          card
+        };
+      })
+    );
+
+    return hydrated
+      .filter(r => r.status === 'fulfilled' && r.value)
+      .map(r => r.value);
+  },
+
+  async addCardToTrip(tripId, addCardRequest) {
+    return await apiClient.post(`/cards/trip/${tripId}`, addCardRequest);
+  },
+
+  async updateCardInTrip(tripId, cardId, tripCardDto) {
+    return await apiClient.put(`/cards/${cardId}/trip/${tripId}`, tripCardDto);
+  },
+
+  async removeCardFromTrip(tripId, cardId) {
+    return await apiClient.delete(`/trips/${tripId}/card/${cardId}`);
   }
 };

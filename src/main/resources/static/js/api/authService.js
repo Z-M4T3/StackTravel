@@ -2,6 +2,24 @@ import { apiClient } from './apiClient.js';
 import { CONFIG } from '../config.js';
 
 export const authService = {
+  getToken() {
+    return localStorage.getItem(CONFIG.STORAGE_KEYS.AUTH_TOKEN);
+  },
+
+  setToken(token) {
+    if (token) {
+      localStorage.setItem(CONFIG.STORAGE_KEYS.AUTH_TOKEN, token.trim());
+    }
+  },
+
+  clearToken() {
+    localStorage.removeItem(CONFIG.STORAGE_KEYS.AUTH_TOKEN);
+  },
+
+  hasToken() {
+    return !!this.getToken();
+  },
+
   async login(credentials) {
     const payload = {
       usernameOrEmail: credentials.usernameOrEmail || credentials.username || credentials.email,
@@ -13,53 +31,52 @@ export const authService = {
       throw new Error('Sikertelen bejelentkezés.');
     }
 
-    localStorage.setItem(CONFIG.STORAGE_KEYS.AUTH_TOKEN, token.trim());
+    this.setToken(token);
 
     try {
-      const user = await apiClient.get('/users/me');
-      this.setSession(user, token.trim());
-      return user;
-    } catch {
-      const fallbackUser = {
-        username: payload.usernameOrEmail,
-        email: payload.usernameOrEmail.includes('@') ? payload.usernameOrEmail : ''
-      };
-      this.setSession(fallbackUser, token.trim());
-      return fallbackUser;
+      return await this.getProfile();
+    } catch (err) {
+      this.clearToken();
+      throw err;
     }
   },
 
   async register(userData) {
-    const registeredUser = await apiClient.post('/users/register', {
-      username: userData.username,
-      email: userData.email,
+    const body = {
+      username: userData.username.trim(),
+      email: userData.email.trim(),
       password: userData.password,
-      birthDate: userData.birthDate || null
-    });
+      birthDate: userData.birthDate || null,
+      picture: userData.picture ? userData.picture.trim() : null
+    };
 
-    try {
-      return await this.login({
-        usernameOrEmail: userData.username,
-        password: userData.password
-      });
-    } catch {
-      if (registeredUser) {
-        this.setSession(registeredUser, null);
-      }
-      return registeredUser;
-    }
+    await apiClient.post('/users/register', body);
+
+    return await this.login({
+      usernameOrEmail: body.username,
+      password: body.password
+    });
   },
 
   async getProfile() {
     return await apiClient.get('/users/me');
   },
 
-  async updateProfile(userData) {
-    const updated = await apiClient.patch('/users/me', userData);
-    const current = this.getCurrentUser() || {};
-    const merged = { ...current, ...updated };
-    localStorage.setItem(CONFIG.STORAGE_KEYS.AUTH_USER, JSON.stringify(merged));
-    return merged;
+  async updateProfile(profileData) {
+    const payload = {};
+    if (profileData.username !== undefined && profileData.username !== '') {
+      payload.username = profileData.username.trim();
+    }
+    if (profileData.email !== undefined && profileData.email !== '') {
+      payload.email = profileData.email.trim();
+    }
+    if (profileData.birthDate !== undefined && profileData.birthDate !== '') {
+      payload.birthDate = profileData.birthDate;
+    }
+    if (profileData.picture !== undefined) {
+      payload.picture = profileData.picture.trim();
+    }
+    return await apiClient.patch('/users/me', payload);
   },
 
   async changePassword(password, newPassword) {
@@ -67,45 +84,22 @@ export const authService = {
   },
 
   async requestPasswordReset(email) {
-    return await apiClient.post('/users/password-reset', email);
+    return await apiClient.post('/users/password-reset', email.trim(), { isPlainText: true });
   },
 
   async confirmPasswordReset(token, newPassword) {
-    return await apiClient.post(`/users/password-reset/confirm?token=${encodeURIComponent(token)}`, {
-      newPassword
+    const encodedToken = encodeURIComponent(token.trim());
+    return await apiClient.post(`/users/password-reset/confirm?token=${encodedToken}`, newPassword, {
+      isPlainText: true
     });
   },
 
   async deleteAccount() {
     await apiClient.delete('/users/me');
-    await this.logout();
+    this.clearToken();
   },
 
-  setSession(user, token) {
-    if (user) {
-      localStorage.setItem(CONFIG.STORAGE_KEYS.AUTH_USER, JSON.stringify(user));
-    }
-    if (token) {
-      localStorage.setItem(CONFIG.STORAGE_KEYS.AUTH_TOKEN, token);
-    }
-  },
-
-  getCurrentUser() {
-    const raw = localStorage.getItem(CONFIG.STORAGE_KEYS.AUTH_USER);
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return null;
-    }
-  },
-
-  async logout() {
-    localStorage.removeItem(CONFIG.STORAGE_KEYS.AUTH_USER);
-    localStorage.removeItem(CONFIG.STORAGE_KEYS.AUTH_TOKEN);
-  },
-
-  isAuthenticated() {
-    return !!(this.getCurrentUser() && localStorage.getItem(CONFIG.STORAGE_KEYS.AUTH_TOKEN));
+  logout() {
+    this.clearToken();
   }
 };

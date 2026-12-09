@@ -1,11 +1,12 @@
 import { store } from '../state/store.js';
 import { authService } from '../api/authService.js';
-import { showToast } from '../utils/domHelpers.js';
+import { escapeHtml, showToast } from '../utils/domHelpers.js';
 
 export function renderNavMenu(container) {
   const state = store.getState();
   const user = state.user;
   const activeView = state.activeView;
+  const activeDayCount = state.activeTrip && Array.isArray(state.activeTrip.dates) ? state.activeTrip.dates.length : 0;
 
   container.innerHTML = `
     <div class="nav-section">
@@ -26,6 +27,7 @@ export function renderNavMenu(container) {
         <li>
           <button class="nav-item-btn ${activeView === 'calendar' ? 'active' : ''}" data-view="calendar" type="button">
             <span>Naptár</span>
+            ${activeDayCount > 0 ? `<span class="nav-badge-pill">${activeDayCount} nap</span>` : ''}
           </button>
         </li>
       </ul>
@@ -35,10 +37,10 @@ export function renderNavMenu(container) {
       <div class="nav-section-title">Fiók</div>
       ${user ? `
         <div class="user-profile-box">
-          <img src="${user.picture || 'assets/icons/user.svg'}" class="user-avatar-img" alt="${user.username}" />
+          <img src="${escapeHtml(user.picture || 'assets/icons/user.svg')}" class="user-avatar-img" alt="${escapeHtml(user.username)}" />
           <div class="user-info-text">
-            <div class="user-name-label">${user.username}</div>
-            <div class="user-email-label">${user.email}</div>
+            <div class="user-name-label">${escapeHtml(user.username)}</div>
+            <div class="user-email-label">${escapeHtml(user.email)}</div>
           </div>
         </div>
         <ul class="nav-list">
@@ -72,58 +74,46 @@ export function renderNavMenu(container) {
         </ul>
       `}
     </div>
+
+    <div class="auth-toggle-box">
+      <div class="auth-mode-badge">
+        <span class="mode-dot ${user ? 'online' : 'guest'}"></span>
+        <span>${user ? `Adatbázis kapcsolat (ID: #${user.id})` : 'Nincs bejelentkezve'}</span>
+      </div>
+    </div>
   `;
 
   container.querySelectorAll('[data-view]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const view = btn.dataset.view;
-      store.setActiveView(view);
+      store.setActiveView(btn.dataset.view);
     });
   });
 
-  const quickToggleBtn = container.querySelector('#btn-quick-toggle-auth');
-  if (quickToggleBtn) {
-    quickToggleBtn.addEventListener('click', async () => {
-      if (user) {
-        await store.handleLogout();
-        showToast('Kijelentkezve.');
-      } else {
-        openAuthModal('login');
-      }
-    });
-  }
-
   const logoutBtn = container.querySelector('#btn-logout');
   if (logoutBtn) {
-    logoutBtn.addEventListener('click', async () => {
-      await store.handleLogout();
+    logoutBtn.addEventListener('click', () => {
+      store.handleLogout();
       showToast('Sikeres kijelentkezés.');
     });
   }
 
   const loginBtn = container.querySelector('#btn-open-login');
   if (loginBtn) {
-    loginBtn.addEventListener('click', () => {
-      openAuthModal('login');
-    });
+    loginBtn.addEventListener('click', () => openAuthModal('login'));
   }
 
   const registerBtn = container.querySelector('#btn-open-register');
   if (registerBtn) {
-    registerBtn.addEventListener('click', () => {
-      openAuthModal('register');
-    });
+    registerBtn.addEventListener('click', () => openAuthModal('register'));
   }
 
   const profileBtn = container.querySelector('#btn-open-profile');
   if (profileBtn) {
-    profileBtn.addEventListener('click', () => {
-      openAuthModal('profile');
-    });
+    profileBtn.addEventListener('click', () => openAuthModal('profile'));
   }
 }
 
-export function openAuthModal(mode) {
+export function openAuthModal(mode, extraParams = {}) {
   let modalOverlay = document.querySelector('#auth-modal-overlay');
   if (!modalOverlay) {
     modalOverlay = document.createElement('div');
@@ -132,6 +122,7 @@ export function openAuthModal(mode) {
     document.body.appendChild(modalOverlay);
   }
 
+  const closeModal = () => modalOverlay.classList.remove('active');
   const user = store.getState().user;
 
   if (mode === 'login') {
@@ -153,27 +144,38 @@ export function openAuthModal(mode) {
               <label class="form-label" for="login-password">Jelszó</label>
               <input class="form-input" id="login-password" type="password" required placeholder="Jelszó" />
             </div>
+            <div style="display: flex; justify-content: flex-end;">
+              <button type="button" id="btn-forgot-password" class="link-text-btn">Elfelejtett jelszó?</button>
+            </div>
           </div>
           <div class="modal-footer">
             <button class="btn-secondary" type="button" id="modal-cancel">Mégse</button>
-            <button class="btn-primary" type="submit">Belépés</button>
+            <button class="btn-primary" type="submit" id="btn-login-submit">Belépés</button>
           </div>
         </form>
       </div>
     `;
 
+    const forgotBtn = modalOverlay.querySelector('#btn-forgot-password');
+    if (forgotBtn) {
+      forgotBtn.addEventListener('click', () => openAuthModal('forgot-password'));
+    }
+
     const form = modalOverlay.querySelector('#form-login');
-    form.addEventListener('submit', async (e) => {
+    form.addEventListener('submit', async e => {
       e.preventDefault();
+      const submitBtn = modalOverlay.querySelector('#btn-login-submit');
       const usernameOrEmail = form.querySelector('#login-username').value;
       const password = form.querySelector('#login-password').value;
+      submitBtn.disabled = true;
       try {
         const loggedUser = await authService.login({ usernameOrEmail, password });
         await store.handleLogin(loggedUser);
-        modalOverlay.classList.remove('active');
+        closeModal();
         showToast(`Üdvözlünk, ${loggedUser.username}!`);
       } catch (err) {
         showToast(err.message || 'Sikertelen bejelentkezés.');
+        submitBtn.disabled = false;
       }
     });
   } else if (mode === 'register') {
@@ -197,81 +199,301 @@ export function openAuthModal(mode) {
             </div>
             <div class="form-group">
               <label class="form-label" for="reg-password">Jelszó</label>
-              <input class="form-input" id="reg-password" type="password" required placeholder="Jelszó (legalább 8 karakter)" />
+              <input class="form-input" id="reg-password" type="password" required placeholder="Jelszó" />
             </div>
             <div class="form-group">
-              <label class="form-label" for="reg-birth">Születési dátum</label>
+              <label class="form-label" for="reg-birth">Születési dátum (opcionális)</label>
               <input class="form-input" id="reg-birth" type="date" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reg-picture">Profilkép URL (opcionális)</label>
+              <input class="form-input" id="reg-picture" type="url" placeholder="https://..." />
             </div>
           </div>
           <div class="modal-footer">
             <button class="btn-secondary" type="button" id="modal-cancel">Mégse</button>
-            <button class="btn-primary" type="submit">Regisztráció</button>
+            <button class="btn-primary" type="submit" id="btn-reg-submit">Regisztráció</button>
           </div>
         </form>
       </div>
     `;
 
     const form = modalOverlay.querySelector('#form-register');
-    form.addEventListener('submit', async (e) => {
+    form.addEventListener('submit', async e => {
       e.preventDefault();
+      const submitBtn = modalOverlay.querySelector('#btn-reg-submit');
       const username = form.querySelector('#reg-username').value;
       const email = form.querySelector('#reg-email').value;
       const password = form.querySelector('#reg-password').value;
       const birthDate = form.querySelector('#reg-birth').value;
+      const picture = form.querySelector('#reg-picture').value;
 
+      submitBtn.disabled = true;
       try {
-        const newUser = await authService.register({ username, email, password, birthDate });
+        const newUser = await authService.register({ username, email, password, birthDate, picture });
         await store.handleLogin(newUser);
-        modalOverlay.classList.remove('active');
+        closeModal();
         showToast(`Sikeres regisztráció: ${newUser.username}!`);
       } catch (err) {
         showToast(err.message || 'Sikertelen regisztráció.');
+        submitBtn.disabled = false;
       }
     });
-  } else if (mode === 'profile') {
+  } else if (mode === 'forgot-password') {
     modalOverlay.innerHTML = `
       <div class="modal-box">
         <div class="modal-header">
-          <h3 class="modal-title">Felhasználói Profil</h3>
+          <h3 class="modal-title">Jelszó visszaállítása</h3>
           <button class="modal-close-btn" id="modal-close" type="button">
             <img src="assets/icons/close.svg" alt="" width="16" height="16" />
           </button>
         </div>
-        <div class="modal-body">
-          <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 20px;">
-            <img src="${user?.picture || 'assets/icons/user.svg'}" class="user-avatar-img" style="width: 56px; height: 56px;" alt="" />
-            <div>
-              <h4 style="font-size: 16px; font-weight: 700; color: var(--color-primary);">${user?.username}</h4>
-              <div style="font-size: 13px; color: var(--color-text-muted);">${user?.email}</div>
+        <form id="form-forgot-password">
+          <div class="modal-body">
+            <div class="form-group">
+              <label class="form-label" for="forgot-email">E-mail cím</label>
+              <input class="form-input" id="forgot-email" type="email" required placeholder="Add meg a regisztrált e-mail címed" />
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <button type="button" id="btn-back-to-login" class="link-text-btn">Vissza a belépéshez</button>
+              <button type="button" id="btn-have-reset-token" class="link-text-btn">Már van visszaállító tokenem</button>
             </div>
           </div>
-          <div class="form-group">
-            <label class="form-label">Születési idő</label>
-            <input class="form-input" type="text" readonly value="${user?.birthDate || 'Nincs megadva'}" />
+          <div class="modal-footer">
+            <button class="btn-secondary" type="button" id="modal-cancel">Mégse</button>
+            <button class="btn-primary" type="submit" id="btn-forgot-submit">Link küldése</button>
           </div>
+        </form>
+      </div>
+    `;
+
+    modalOverlay.querySelector('#btn-back-to-login').addEventListener('click', () => openAuthModal('login'));
+    modalOverlay.querySelector('#btn-have-reset-token').addEventListener('click', () => openAuthModal('reset-confirm'));
+
+    const form = modalOverlay.querySelector('#form-forgot-password');
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const submitBtn = modalOverlay.querySelector('#btn-forgot-submit');
+      const email = form.querySelector('#forgot-email').value;
+      submitBtn.disabled = true;
+      try {
+        const msg = await authService.requestPasswordReset(email);
+        showToast(typeof msg === 'string' && msg ? msg : 'A visszaállító linket elküldtük.');
+        openAuthModal('reset-confirm');
+      } catch (err) {
+        showToast(err.message || 'Nem sikerült elindítani a jelszó visszaállítást.');
+        submitBtn.disabled = false;
+      }
+    });
+  } else if (mode === 'reset-confirm') {
+    const prefillToken = extraParams.token || '';
+    modalOverlay.innerHTML = `
+      <div class="modal-box">
+        <div class="modal-header">
+          <h3 class="modal-title">Új jelszó megadása</h3>
+          <button class="modal-close-btn" id="modal-close" type="button">
+            <img src="assets/icons/close.svg" alt="" width="16" height="16" />
+          </button>
         </div>
-        <div class="modal-footer">
-          <button class="btn-primary" type="button" id="modal-close-bottom">Bezárás</button>
+        <form id="form-reset-confirm">
+          <div class="modal-body">
+            <div class="form-group">
+              <label class="form-label" for="reset-token">Visszaállító token</label>
+              <input class="form-input" id="reset-token" type="text" required value="${escapeHtml(prefillToken)}" placeholder="E-mailben kapott token" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reset-new-password">Új jelszó</label>
+              <input class="form-input" id="reset-new-password" type="password" required placeholder="Új jelszó" />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn-secondary" type="button" id="modal-cancel">Mégse</button>
+            <button class="btn-primary" type="submit" id="btn-reset-confirm-submit">Jelszó frissítése</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const form = modalOverlay.querySelector('#form-reset-confirm');
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const submitBtn = modalOverlay.querySelector('#btn-reset-confirm-submit');
+      const token = form.querySelector('#reset-token').value;
+      const newPassword = form.querySelector('#reset-new-password').value;
+      submitBtn.disabled = true;
+      try {
+        await authService.confirmPasswordReset(token, newPassword);
+        showToast('A jelszó sikeresen frissítve! Most már bejelentkezhetsz.');
+        openAuthModal('login');
+      } catch (err) {
+        showToast(err.message || 'Érvénytelen token vagy jelszó.');
+        submitBtn.disabled = false;
+      }
+    });
+  } else if (mode === 'profile' && user) {
+    modalOverlay.innerHTML = `
+      <div class="modal-box modal-box-wide">
+        <div class="modal-header">
+          <h3 class="modal-title">Felhasználói Profil (ID: #${user.id})</h3>
+          <button class="modal-close-btn" id="modal-close" type="button">
+            <img src="assets/icons/close.svg" alt="" width="16" height="16" />
+          </button>
+        </div>
+        <div class="profile-tabs-row">
+          <button type="button" class="profile-tab-btn active" data-tab="details">Adatok szerkesztése</button>
+          <button type="button" class="profile-tab-btn" data-tab="password">Jelszó csere</button>
+          <button type="button" class="profile-tab-btn danger-tab" data-tab="danger">Fiók törlése</button>
+        </div>
+
+        <div class="profile-tab-pane" id="tab-pane-details">
+          <form id="form-profile-update">
+            <div class="modal-body">
+              <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 18px;">
+                <img src="${escapeHtml(user.picture || 'assets/icons/user.svg')}" class="user-avatar-img" style="width: 56px; height: 56px;" alt="" />
+                <div>
+                  <h4 style="font-size: 16px; font-weight: 700; color: var(--color-primary);">${escapeHtml(user.username)}</h4>
+                  <div style="font-size: 13px; color: var(--color-text-muted);">${escapeHtml(user.email)}</div>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="prof-username">Felhasználónév</label>
+                <input class="form-input" id="prof-username" type="text" required value="${escapeHtml(user.username || '')}" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="prof-email">E-mail cím</label>
+                <input class="form-input" id="prof-email" type="email" required value="${escapeHtml(user.email || '')}" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="prof-birth">Születési dátum</label>
+                <input class="form-input" id="prof-birth" type="date" value="${escapeHtml(user.birthDate || '')}" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="prof-picture">Profilkép URL</label>
+                <input class="form-input" id="prof-picture" type="text" value="${escapeHtml(user.picture || '')}" placeholder="https://..." />
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button class="btn-secondary" type="button" id="modal-cancel">Bezárás</button>
+              <button class="btn-primary" type="submit" id="btn-save-profile">Profil mentése</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="profile-tab-pane" id="tab-pane-password" style="display: none;">
+          <form id="form-change-password">
+            <div class="modal-body">
+              <div class="form-group">
+                <label class="form-label" for="chg-current-pass">Jelenlegi jelszó</label>
+                <input class="form-input" id="chg-current-pass" type="password" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="chg-new-pass">Új jelszó</label>
+                <input class="form-input" id="chg-new-pass" type="password" required />
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button class="btn-secondary" type="button" id="btn-cancel-pass">Bezárás</button>
+              <button class="btn-primary" type="submit" id="btn-submit-pass">Jelszó módosítása</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="profile-tab-pane" id="tab-pane-danger" style="display: none;">
+          <div class="modal-body">
+            <div class="trip-delete-confirm-box" style="margin-top: 0;">
+              <div class="delete-confirm-text" style="margin-bottom: 12px;">
+                A fiók törlése végleges. Minden hozzád rendelt utazási jogosultság és profiladat elvész az adatbázisból.
+              </div>
+              <div class="delete-confirm-actions">
+                <button class="btn-primary" type="button" id="btn-confirm-delete-account" style="background-color: var(--color-danger);">
+                  Fiók végleges törlése
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn-secondary" type="button" id="btn-cancel-danger">Bezárás</button>
+          </div>
         </div>
       </div>
     `;
 
-    const closeBottom = modalOverlay.querySelector('#modal-close-bottom');
-    if (closeBottom) {
-      closeBottom.addEventListener('click', () => modalOverlay.classList.remove('active'));
-    }
+    const tabBtns = modalOverlay.querySelectorAll('.profile-tab-btn');
+    const panes = {
+      details: modalOverlay.querySelector('#tab-pane-details'),
+      password: modalOverlay.querySelector('#tab-pane-password'),
+      danger: modalOverlay.querySelector('#tab-pane-danger')
+    };
+
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        tabBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        Object.entries(panes).forEach(([k, el]) => {
+          if (el) el.style.display = k === target ? 'block' : 'none';
+        });
+      });
+    });
+
+    modalOverlay.querySelector('#btn-cancel-pass').addEventListener('click', closeModal);
+    modalOverlay.querySelector('#btn-cancel-danger').addEventListener('click', closeModal);
+
+    modalOverlay.querySelector('#form-profile-update').addEventListener('submit', async e => {
+      e.preventDefault();
+      const saveBtn = modalOverlay.querySelector('#btn-save-profile');
+      saveBtn.disabled = true;
+      try {
+        await store.updateUserProfile({
+          username: modalOverlay.querySelector('#prof-username').value,
+          email: modalOverlay.querySelector('#prof-email').value,
+          birthDate: modalOverlay.querySelector('#prof-birth').value || undefined,
+          picture: modalOverlay.querySelector('#prof-picture').value
+        });
+        showToast('Profil sikeresen frissítve.');
+        closeModal();
+      } catch (err) {
+        showToast(err.message || 'Nem sikerült frissíteni a profilt.');
+        saveBtn.disabled = false;
+      }
+    });
+
+    modalOverlay.querySelector('#form-change-password').addEventListener('submit', async e => {
+      e.preventDefault();
+      const submitBtn = modalOverlay.querySelector('#btn-submit-pass');
+      const currentPass = modalOverlay.querySelector('#chg-current-pass').value;
+      const newPass = modalOverlay.querySelector('#chg-new-pass').value;
+      submitBtn.disabled = true;
+      try {
+        await authService.changePassword(currentPass, newPass);
+        showToast('Jelszó sikeresen módosítva.');
+        closeModal();
+      } catch (err) {
+        showToast(err.message || 'Nem sikerült módosítani a jelszót.');
+        submitBtn.disabled = false;
+      }
+    });
+
+    modalOverlay.querySelector('#btn-confirm-delete-account').addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        await authService.deleteAccount();
+        store.handleLogout();
+        closeModal();
+        showToast('A fiókod véglegesen törölve lett.');
+      } catch (err) {
+        showToast(err.message || 'Nem sikerült törölni a fiókot.');
+        btn.disabled = false;
+      }
+    });
   }
 
   const closeBtn = modalOverlay.querySelector('#modal-close');
-  if (closeBtn) {
-    closeBtn.addEventListener('click', () => modalOverlay.classList.remove('active'));
-  }
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
 
   const cancelBtn = modalOverlay.querySelector('#modal-cancel');
-  if (cancelBtn) {
-    cancelBtn.addEventListener('click', () => modalOverlay.classList.remove('active'));
-  }
+  if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
 
   modalOverlay.classList.add('active');
 }
