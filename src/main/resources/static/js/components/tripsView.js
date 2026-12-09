@@ -85,7 +85,6 @@ export function renderTripsView(container) {
                 <div class="trip-manage-card-header">
                   <div>
                     <h3 class="trip-manage-card-title">${escapeHtml(tripTitle)}</h3>
-                    <span class="trip-manage-destination">Azonosító: #${trip.id}</span>
                   </div>
                   <span class="permission-badge permission-${permUpper.toLowerCase()}">${formatPermissionHungarian(permUpper)}</span>
                 </div>
@@ -102,7 +101,7 @@ export function renderTripsView(container) {
                   ${trip.publicKey ? `
                     <div class="trip-meta-row">
                       <img src="assets/icons/check.svg" alt="" width="14" height="14" />
-                      <span>Megosztási kulcs: ${escapeHtml(trip.publicKey)}</span>
+
                     </div>
                   ` : ''}
                 </div>
@@ -273,7 +272,7 @@ export function openTripModal(tripToEdit = null) {
           <div class="form-group">
             <label class="form-label" for="trip-end-date">Befejező dátum</label>
             <input class="form-input" id="trip-end-date" type="date" required value="${tripToEdit && tripToEdit.endDate ? tripToEdit.endDate : today}" />
-            <div class="form-help">A kezdő és befejező dátum határozza meg az utazás és a naptár napjait. A megosztási kulcs automatikusan generálódik.</div>
+            <div class="form-help">A kezdő és befejező dátum határozza meg az utazás és a naptár napjait.</div>
           </div>
         </div>
         <div class="modal-footer">
@@ -357,7 +356,6 @@ export function openTripShareModal(trip) {
       <div class="modal-body" style="max-height: 75vh; overflow-y: auto;">
         ${trip.publicKey ? `
           <div class="share-public-key-box">
-            <span class="share-public-key-label">Megosztási kulcs:</span>
             <code class="share-public-key-value">${escapeHtml(trip.publicKey)}</code>
           </div>
         ` : ''}
@@ -365,7 +363,7 @@ export function openTripShareModal(trip) {
         <form id="form-share-add" class="share-section-block">
           <div class="form-group">
             <label class="form-label" for="share-identifier">Felhasználónév vagy e-mail cím</label>
-            <input class="form-input" id="share-identifier" type="text" required placeholder="pl. kovacs.anna vagy anna@pelda.hu" />
+            <input class="form-input" id="share-identifier" type="text" required placeholder="pl. peter@pelda.hu" />
             <div class="form-help">Add meg annak a felhasználónak a felhasználónevét vagy e-mail címét, akivel meg szeretnéd osztani az utazást.</div>
           </div>
           <div class="form-group">

@@ -78,7 +78,8 @@ export function renderNavMenu(container) {
     <div class="auth-toggle-box">
       <div class="auth-mode-badge">
         <span class="mode-dot ${user ? 'online' : 'guest'}"></span>
-        <span>${user ? `Adatbázis kapcsolat (Azonosító: #${user.id})` : 'Nincs bejelentkezve'}</span>
+        <span>© 2026 StackTravel</span>
+        <span>All rights reserved.</span>
       </div>
     </div>
   `;
