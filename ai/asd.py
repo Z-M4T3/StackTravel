@@ -3,6 +3,7 @@ import logging
 import os
 import urllib.error
 import urllib.request
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, HTTPException
 import uvicorn
@@ -18,7 +19,6 @@ class Card(BaseModel):
     name: str = Field(description="A program megnevezése pár szóban")
     description: str = Field(description="Egy mondatos bemutatás, leírás")
     category: str = Field(description="Kategorizáld egy szóval a programot (pl: étterem, látványosság, koncert, művészet, kocsma, múzeum stb.)")
-    location: str = Field(description="Google Maps link, ahol a program található")
     webpage: str | None = Field(default=None, description="A programot nyújtó szolgáltató hivatalos weboldala vagy közösségi média oldala")
     duration: str = Field(description="A program időtartamának becsült ideje")
 
@@ -94,6 +94,21 @@ def generate_cards(destination, category, count) -> Activites:
     return model.with_structured_output(Activites).invoke(messages)
 
 
+def _maps_search_url(name: str, destination: str) -> str:
+    name = " ".join(name.split())
+    destination = " ".join(destination.split())
+    # The backend stores locations in a VARCHAR(255) column.
+    while True:
+        query = ", ".join(part for part in (name, destination) if part)
+        url = "https://www.google.com/maps/search/?" + urlencode({"api": "1", "query": query})
+        if len(url) <= 255:
+            return url
+        if len(name) >= len(destination):
+            name = name[:-1].rstrip()
+        else:
+            destination = destination[:-1].rstrip()
+
+
 app = FastAPI()
 
 @app.get("/generate/")
@@ -101,7 +116,7 @@ def destination(destination: str, count: int, category: str | None = None):
     result = generate_cards(destination, category, count)
     cards = []
     for card in result.activities:
-        cards.append(card.model_dump())
+        cards.append({**card.model_dump(), "location": _maps_search_url(card.name, destination)})
     return cards
 
 
