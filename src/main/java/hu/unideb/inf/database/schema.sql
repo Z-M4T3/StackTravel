@@ -14,8 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS trips (
     id INT AUTO_INCREMENT PRIMARY KEY,
     public_key VARCHAR(255) NULL,
-    start_date DATE NOT NULL,
-    end_date DATE NOT NULL,
+    start_date DATETIME(6) NOT NULL,
+    end_date DATETIME(6) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS user_trips (
     PRIMARY KEY (user_id, trip_id)
 );
 
-CREATE TABLE IF NOT EXISTS categories (
+CREATE TABLE IF NOT EXISTS category (
     name VARCHAR(255) PRIMARY KEY,
     photo VARCHAR(255) NOT NULL
 );
@@ -42,10 +42,10 @@ CREATE TABLE IF NOT EXISTS cards (
     location VARCHAR(255) NOT NULL,
     destination VARCHAR(255) NOT NULL,
     webpage VARCHAR(255) NULL,
-    duration INT NULL,
+    duration VARCHAR(255) NULL,
     picture VARCHAR(255) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_cards_category FOREIGN KEY (category) REFERENCES categories(name) ON DELETE CASCADE
+    CONSTRAINT fk_cards_category FOREIGN KEY (category) REFERENCES category(name) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS trip_cards(
