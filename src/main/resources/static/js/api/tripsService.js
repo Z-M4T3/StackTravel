@@ -8,6 +8,7 @@ function normalizeTrip(tripDto, permissionLevel = 'OWNER') {
   const dates = generateDateRange(startDate, endDate);
   return {
     id: tripDto.id,
+    name: tripDto.name || '',
     publicKey: tripDto.publicKey || null,
     startDate,
     endDate,
@@ -44,9 +45,9 @@ export const tripsService = {
     return normalizeTrip(dto, permissionLevel);
   },
 
-  async createTrip(userId, { publicKey, startDate, endDate }) {
+  async createTrip(userId, { name, startDate, endDate }) {
     const payload = {
-      publicKey: publicKey && publicKey.trim() ? publicKey.trim() : null,
+      name: name ? name.trim() : 'Új utazás',
       startDate: toLocalDateTime(startDate, '00:00:00'),
       endDate: toLocalDateTime(endDate || startDate, '00:00:00')
     };
@@ -58,9 +59,9 @@ export const tripsService = {
     return normalizeTrip(created, 'OWNER');
   },
 
-  async updateTrip(tripId, { publicKey, startDate, endDate }, permissionLevel = 'OWNER') {
+  async updateTrip(tripId, { name, startDate, endDate }, permissionLevel = 'OWNER') {
     const payload = {
-      publicKey: publicKey && publicKey.trim() ? publicKey.trim() : null,
+      name: name ? name.trim() : 'Utazás',
       startDate: toLocalDateTime(startDate, '00:00:00'),
       endDate: toLocalDateTime(endDate || startDate, '00:00:00')
     };

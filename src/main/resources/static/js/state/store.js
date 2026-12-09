@@ -387,13 +387,13 @@ class Store {
     return normalized;
   }
 
-  async createTrip({ publicKey, startDate, endDate }) {
+  async createTrip({ name, startDate, endDate }) {
     if (!this.state.user || !this.state.user.id) {
       throw new Error('Utazás létrehozásához be kell jelentkezned.');
     }
 
     const created = await tripsService.createTrip(this.state.user.id, {
-      publicKey,
+      name,
       startDate,
       endDate: endDate || startDate
     });
@@ -415,13 +415,14 @@ class Store {
     return created;
   }
 
-  async updateTrip(tripId, { publicKey, startDate, endDate }) {
+  async updateTrip(tripId, { name, startDate, endDate }) {
     if (!this.state.user) {
       throw new Error('Bejelentkezés szükséges.');
     }
 
     const existing = this.state.trips.find(t => t.id === tripId);
     const permissionLevel = existing ? existing.permissionLevel : 'OWNER';
+    const resolvedName = (name && name.trim()) ? name.trim() : (existing && existing.name ? existing.name : `Utazás #${tripId}`);
     const newDates = generateDateRange(startDate, endDate || startDate);
     const newMaxDay = newDates.length;
 
@@ -438,7 +439,7 @@ class Store {
 
     const updated = await tripsService.updateTrip(
       tripId,
-      { publicKey, startDate, endDate: endDate || startDate },
+      { name: resolvedName, startDate, endDate: endDate || startDate },
       permissionLevel
     );
 
@@ -540,7 +541,7 @@ class Store {
     const nextEndDate = addDaysToDate(trip.endDate, 1);
 
     await this.updateTrip(trip.id, {
-      publicKey: trip.publicKey,
+      name: trip.name,
       startDate: trip.startDate,
       endDate: nextEndDate
     });
@@ -561,7 +562,7 @@ class Store {
     const newEndDate = trip.dates[trip.dates.length - 2];
 
     await this.updateTrip(trip.id, {
-      publicKey: trip.publicKey,
+      name: trip.name,
       startDate: trip.startDate,
       endDate: newEndDate
     });

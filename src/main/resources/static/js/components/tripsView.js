@@ -263,13 +263,17 @@ export function openTripModal(tripToEdit = null) {
       <form id="form-trip-modal">
         <div class="modal-body">
           <div class="form-group">
+            <label class="form-label" for="trip-name">Utazás neve</label>
+            <input class="form-input" id="trip-name" type="text" required maxlength="255" placeholder="pl. Nyári vakáció Rómában" value="${escapeHtml(tripToEdit && tripToEdit.name ? tripToEdit.name : '')}" />
+          </div>
+          <div class="form-group">
             <label class="form-label" for="trip-start-date">Kezdő dátum</label>
             <input class="form-input" id="trip-start-date" type="date" required value="${tripToEdit ? tripToEdit.startDate : today}" />
           </div>
           <div class="form-group">
             <label class="form-label" for="trip-end-date">Befejező dátum</label>
             <input class="form-input" id="trip-end-date" type="date" required value="${tripToEdit && tripToEdit.endDate ? tripToEdit.endDate : today}" />
-            <div class="form-help">A kezdő és befejező dátum határozza meg az utazás és a naptár napjait.</div>
+            <div class="form-help">A kezdő és befejező dátum határozza meg az utazás és a naptár napjait. A megosztási kulcs automatikusan generálódik.</div>
           </div>
         </div>
         <div class="modal-footer">
@@ -297,9 +301,14 @@ export function openTripModal(tripToEdit = null) {
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const submitBtn = modalOverlay.querySelector('#trip-modal-submit');
-    const publicKey = isEditing ? (tripToEdit.publicKey || null) : null;
+    const name = form.querySelector('#trip-name').value.trim();
     const startDate = startInput.value;
     const endDate = endInput.value || startDate;
+
+    if (!name) {
+      showToast('Az utazás nevének megadása kötelező.');
+      return;
+    }
 
     if (endDate < startDate) {
       showToast('A befejező dátum nem lehet korábbi a kezdő dátumnál.');
@@ -309,10 +318,10 @@ export function openTripModal(tripToEdit = null) {
     submitBtn.disabled = true;
     try {
       if (isEditing) {
-        await store.updateTrip(tripToEdit.id, { publicKey, startDate, endDate });
+        await store.updateTrip(tripToEdit.id, { name, startDate, endDate });
         showToast('Utazás sikeresen frissítve.');
       } else {
-        const created = await store.createTrip({ publicKey, startDate, endDate });
+        const created = await store.createTrip({ name, startDate, endDate });
         showToast(`"${store.getTripDisplayTitle(created)}" sikeresen létrehozva!`);
       }
       closeModal();
