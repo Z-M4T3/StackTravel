@@ -217,3 +217,26 @@ export function formatPermissionHungarian(level) {
   if (upper === 'VIEWER') return 'Megtekintő';
   return upper || 'Tag';
 }
+
+export function getMaxBirthDateForAge(minAge = 13) {
+  const now = new Date();
+  const target = new Date(now.getFullYear() - minAge, now.getMonth(), now.getDate());
+  const y = target.getFullYear();
+  const m = String(target.getMonth() + 1).padStart(2, '0');
+  const d = String(target.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function calculateExactAge(birthDateStr) {
+  if (!birthDateStr || typeof birthDateStr !== 'string') return -1;
+  const parts = birthDateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return -1;
+  const [year, month, day] = parts;
+  const today = new Date();
+  let age = today.getFullYear() - year;
+  const monthDiff = (today.getMonth() + 1) - month;
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < day)) {
+    age -= 1;
+  }
+  return age;
+}

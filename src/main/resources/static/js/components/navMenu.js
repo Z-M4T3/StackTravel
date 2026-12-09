@@ -1,6 +1,6 @@
 import { store } from '../state/store.js';
 import { authService } from '../api/authService.js';
-import { escapeHtml, showToast } from '../utils/domHelpers.js';
+import { calculateExactAge, escapeHtml, getMaxBirthDateForAge, showToast } from '../utils/domHelpers.js';
 
 export function renderNavMenu(container) {
   const state = store.getState();
@@ -202,8 +202,9 @@ export function openAuthModal(mode, extraParams = {}) {
               <input class="form-input" id="reg-password" type="password" required placeholder="Jelszó" />
             </div>
             <div class="form-group">
-              <label class="form-label" for="reg-birth">Születési dátum (opcionális)</label>
-              <input class="form-input" id="reg-birth" type="date" />
+              <label class="form-label" for="reg-birth">Születési dátum</label>
+              <input class="form-input" id="reg-birth" type="date" required max="${getMaxBirthDateForAge(13)}" />
+              <div class="form-help">A regisztrációhoz legalább 13 évesnek kell lenned.</div>
             </div>
             <div class="form-group">
               <label class="form-label" for="reg-picture">Profilkép webcíme (opcionális)</label>
@@ -227,6 +228,16 @@ export function openAuthModal(mode, extraParams = {}) {
       const password = form.querySelector('#reg-password').value;
       const birthDate = form.querySelector('#reg-birth').value;
       const picture = form.querySelector('#reg-picture').value;
+
+      if (!birthDate) {
+        showToast('A születési dátum megadása kötelező.');
+        return;
+      }
+
+      if (calculateExactAge(birthDate) < 13) {
+        showToast('A regisztrációhoz legalább 13 évesnek kell lenned.');
+        return;
+      }
 
       submitBtn.disabled = true;
       try {
@@ -365,7 +376,7 @@ export function openAuthModal(mode, extraParams = {}) {
               </div>
               <div class="form-group">
                 <label class="form-label" for="prof-birth">Születési dátum</label>
-                <input class="form-input" id="prof-birth" type="date" value="${escapeHtml(user.birthDate || '')}" />
+                <input class="form-input" id="prof-birth" type="date" required max="${getMaxBirthDateForAge(13)}" value="${escapeHtml(user.birthDate || '')}" />
               </div>
               <div class="form-group">
                 <label class="form-label" for="prof-picture">Profilkép webcíme</label>
@@ -441,13 +452,22 @@ export function openAuthModal(mode, extraParams = {}) {
 
     modalOverlay.querySelector('#form-profile-update').addEventListener('submit', async e => {
       e.preventDefault();
+      const birthDate = modalOverlay.querySelector('#prof-birth').value;
+      if (!birthDate) {
+        showToast('A születési dátum megadása kötelező.');
+        return;
+      }
+      if (calculateExactAge(birthDate) < 13) {
+        showToast('A fiók használatához legalább 13 évesnek kell lenned.');
+        return;
+      }
       const saveBtn = modalOverlay.querySelector('#btn-save-profile');
       saveBtn.disabled = true;
       try {
         await store.updateUserProfile({
           username: modalOverlay.querySelector('#prof-username').value,
           email: modalOverlay.querySelector('#prof-email').value,
-          birthDate: modalOverlay.querySelector('#prof-birth').value || undefined,
+          birthDate,
           picture: modalOverlay.querySelector('#prof-picture').value
         });
         showToast('Profil sikeresen frissítve.');
