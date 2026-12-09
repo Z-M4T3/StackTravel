@@ -1,5 +1,7 @@
 package hu.unideb.inf.email;
 
+import jakarta.mail.BodyPart;
+import jakarta.mail.Multipart;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.AfterEach;
@@ -8,12 +10,11 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.mail.javamail.JavaMailSender;
 
-import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -54,16 +55,36 @@ class PasswordResetEmailSenderTest {
         sender.sendResetLink("person@example.com", "abc+/=");
 
         verify(mailSender).send(mimeMessage);
+        mimeMessage.saveChanges();
         assertEquals("noreply@example.com", mimeMessage.getFrom()[0].toString());
         assertEquals("person@example.com", mimeMessage.getAllRecipients()[0].toString());
         assertEquals("StackTravel jelszo visszaallitasa", mimeMessage.getSubject());
 
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        mimeMessage.writeTo(out);
-        String raw = out.toString(StandardCharsets.UTF_8);
-        assertTrue(raw.contains("text/html"));
-        assertTrue(raw.contains("https://example.com/reset?token=abc%2B%2F%3D"));
-        assertTrue(raw.contains("#1D1D58"));
-        assertTrue(raw.contains("#F79900"));
+        String html = extractHtmlContent(mimeMessage.getContent());
+        assertNotNull(html);
+        assertTrue(html.contains("https://example.com/reset?token=abc%2B%2F%3D"));
+        assertTrue(html.contains("#1D1D58"));
+        assertTrue(html.contains("#F79900"));
+    }
+
+    private String extractHtmlContent(Object content) throws Exception {
+        if (content instanceof String text) {
+            return text;
+        }
+        if (content instanceof Multipart multipart) {
+            for (int i = 0; i < multipart.getCount(); i++) {
+                BodyPart part = multipart.getBodyPart(i);
+                if (part.isMimeType("text/html")) {
+                    return String.valueOf(part.getContent());
+                }
+                if (part.getContent() instanceof Multipart nested) {
+                    String found = extractHtmlContent(nested);
+                    if (found != null) {
+                        return found;
+                    }
+                }
+            }
+        }
+        return null;
     }
 }
