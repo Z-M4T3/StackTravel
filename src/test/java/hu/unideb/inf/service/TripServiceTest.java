@@ -64,11 +64,11 @@ class TripServiceTest {
     @Test
     void createSavesMappedTripAndReturnsMappedDto() {
         Integer userId = 7;
-        TripDto inputDto = tripDto(null, "NEW", LocalDateTime.of(2026, 6, 1, 10, 0),
+        TripDto inputDto = tripDto(null, "Nyari utazas", null, LocalDateTime.of(2026, 6, 1, 10, 0),
                 LocalDateTime.of(2026, 6, 10, 18, 0));
-        Trip mappedTrip = trip(null, "NEW", inputDto.getStartDate(), inputDto.getEndDate());
-        Trip savedTrip = trip(42, "NEW", inputDto.getStartDate(), inputDto.getEndDate());
-        TripDto resultDto = tripDto(42, "NEW", inputDto.getStartDate(), inputDto.getEndDate());
+        Trip mappedTrip = trip(null, "Nyari utazas", null, inputDto.getStartDate(), inputDto.getEndDate());
+        Trip savedTrip = trip(42, "Nyari utazas", "randomKey123", inputDto.getStartDate(), inputDto.getEndDate());
+        TripDto resultDto = tripDto(42, "Nyari utazas", "randomKey123", inputDto.getStartDate(), inputDto.getEndDate());
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(new User()));
         when(mapper.dtoToTrip(inputDto)).thenReturn(mappedTrip);
@@ -78,6 +78,9 @@ class TripServiceTest {
         TripDto result = tripService.create(userId, inputDto);
 
         assertSame(resultDto, result);
+        org.junit.jupiter.api.Assertions.assertNotNull(mappedTrip.getPublicKey());
+        org.junit.jupiter.api.Assertions.assertFalse(mappedTrip.getPublicKey().isBlank());
+        org.junit.jupiter.api.Assertions.assertNotEquals("Nyari utazas", mappedTrip.getPublicKey());
         verify(tripRepository).save(mappedTrip);
         verify(mapper).dtoToTrip(inputDto);
         verify(mapper).tripToDto(savedTrip);
@@ -86,7 +89,7 @@ class TripServiceTest {
     @Test
     void createThrowsWhenUserDoesNotExist() {
         Integer userId = 99;
-        TripDto inputDto = tripDto(null, "NEW", LocalDateTime.now(), LocalDateTime.now().plusDays(1));
+        TripDto inputDto = tripDto(null, "Utazas", null, LocalDateTime.now(), LocalDateTime.now().plusDays(1));
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
         UserNotFoundException exception = assertThrows(
@@ -101,8 +104,8 @@ class TripServiceTest {
     @Test
     void getByIdReturnsMappedTrip() {
         Integer tripId = 12;
-        Trip trip = trip(tripId, "PUBLIC", LocalDateTime.now(), LocalDateTime.now().plusDays(3));
-        TripDto expectedDto = tripDto(tripId, "PUBLIC", trip.getStartDate(), trip.getEndDate());
+        Trip trip = trip(tripId, "Roma", "PUBLIC", LocalDateTime.now(), LocalDateTime.now().plusDays(3));
+        TripDto expectedDto = tripDto(tripId, "Roma", "PUBLIC", trip.getStartDate(), trip.getEndDate());
         when(tripRepository.findById(tripId)).thenReturn(Optional.of(trip));
         when(mapper.tripToDto(trip)).thenReturn(expectedDto);
 
@@ -128,7 +131,7 @@ class TripServiceTest {
     @Test
     void deleteDeletesExistingTrip() {
         Integer tripId = 15;
-        Trip trip = trip(tripId, "DELETE-ME", LocalDateTime.now(), LocalDateTime.now().plusDays(2));
+        Trip trip = trip(tripId, "Torlendo", "DELETE-ME", LocalDateTime.now(), LocalDateTime.now().plusDays(2));
         when(tripRepository.findById(tripId)).thenReturn(Optional.of(trip));
 
         tripService.delete(tripId);
@@ -154,12 +157,12 @@ class TripServiceTest {
         Integer tripId = 20;
         LocalDateTime oldStart = LocalDateTime.of(2026, 1, 1, 8, 0);
         LocalDateTime oldEnd = LocalDateTime.of(2026, 1, 5, 20, 0);
-        Trip existingTrip = trip(tripId, "OLD", oldStart, oldEnd);
+        Trip existingTrip = trip(tripId, "Regi nev", "OLD-KEY", oldStart, oldEnd);
 
         LocalDateTime newStart = LocalDateTime.of(2026, 7, 15, 9, 30);
         LocalDateTime newEnd = LocalDateTime.of(2026, 7, 22, 17, 45);
-        TripDto inputDto = tripDto(tripId, "UPDATED", newStart, newEnd);
-        TripDto expectedDto = tripDto(tripId, "UPDATED", newStart, newEnd);
+        TripDto inputDto = tripDto(tripId, "Uj nev", null, newStart, newEnd);
+        TripDto expectedDto = tripDto(tripId, "Uj nev", "OLD-KEY", newStart, newEnd);
 
         when(tripRepository.findById(tripId)).thenReturn(Optional.of(existingTrip));
         when(tripRepository.save(existingTrip)).thenReturn(existingTrip);
@@ -168,7 +171,8 @@ class TripServiceTest {
         TripDto result = tripService.update(tripId, inputDto);
 
         assertSame(expectedDto, result);
-        assertEquals("UPDATED", existingTrip.getPublicKey());
+        assertEquals("Uj nev", existingTrip.getName());
+        assertEquals("OLD-KEY", existingTrip.getPublicKey());
         assertEquals(newStart, existingTrip.getStartDate());
         assertEquals(newEnd, existingTrip.getEndDate());
         verify(tripRepository).save(existingTrip);
@@ -178,7 +182,7 @@ class TripServiceTest {
     @Test
     void updateThrowsWhenTripDoesNotExist() {
         Integer tripId = 406;
-        TripDto inputDto = tripDto(null, "UPDATED", LocalDateTime.now(), LocalDateTime.now().plusDays(1));
+        TripDto inputDto = tripDto(null, "UPDATED", null, LocalDateTime.now(), LocalDateTime.now().plusDays(1));
         when(tripRepository.findById(tripId)).thenReturn(Optional.empty());
 
         TripNotFoundException exception = assertThrows(
@@ -190,20 +194,22 @@ class TripServiceTest {
         verify(mapper, never()).tripToDto(org.mockito.ArgumentMatchers.any(Trip.class));
     }
 
-    private static TripDto tripDto(Integer id, String publicKey,
+    private static TripDto tripDto(Integer id, String name, String publicKey,
                                    LocalDateTime startDate, LocalDateTime endDate) {
         TripDto dto = new TripDto();
         dto.setId(id);
+        dto.setName(name);
         dto.setPublicKey(publicKey);
         dto.setStartDate(startDate);
         dto.setEndDate(endDate);
         return dto;
     }
 
-    private static Trip trip(Integer id, String publicKey,
+    private static Trip trip(Integer id, String name, String publicKey,
                              LocalDateTime startDate, LocalDateTime endDate) {
         Trip trip = new Trip();
         trip.setId(id);
+        trip.setName(name);
         trip.setPublicKey(publicKey);
         trip.setStartDate(startDate);
         trip.setEndDate(endDate);

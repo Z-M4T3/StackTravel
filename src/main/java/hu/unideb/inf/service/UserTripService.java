@@ -2,6 +2,7 @@ package hu.unideb.inf.service;
 
 import hu.unideb.inf.exceptions.*;
 import hu.unideb.inf.mapper.EntityMapper;
+import hu.unideb.inf.model.dto.TripMemberDto;
 import hu.unideb.inf.model.dto.UserTripDto;
 import hu.unideb.inf.model.entity.Trip;
 import hu.unideb.inf.model.entity.User;
@@ -97,6 +98,67 @@ public class UserTripService {
 
         UserTrip userTrip = findUserTripOrThrow(userId, tripId);
         userTripRepository.delete(userTrip);
+    }
+
+    public TripMemberDto shareTripByIdentifier(Integer tripId, String usernameOrEmail, String permissionLevel) {
+        Trip trip = findTripOrThrow(tripId);
+        User user = findUserByIdentifierOrThrow(usernameOrEmail);
+
+        if (permissionLevel == null) {
+            throw new InvalidPermissionLevelException(message("permission.invalid", permissionLevel));
+        }
+        String perm = permissionLevel.toUpperCase();
+        Set<String> validPermissionLevels = Set.of("OWNER", "EDITOR", "VIEWER");
+        if (!validPermissionLevels.contains(perm)) {
+            throw new InvalidPermissionLevelException(message("permission.invalid", perm));
+        }
+
+        UserTrip.Id key = new UserTrip.Id(tripId, user.getId());
+        UserTrip userTrip = userTripRepository.findById(key).orElseGet(() -> {
+            UserTrip created = new UserTrip();
+            created.setId(key);
+            created.setTrip(trip);
+            created.setUser(user);
+            return created;
+        });
+        userTrip.setPermissionLevel(perm);
+        UserTrip saved = userTripRepository.save(userTrip);
+
+        return new TripMemberDto(
+                user.getId(),
+                user.getUsername(),
+                user.getEmail(),
+                saved.getPermissionLevel()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<TripMemberDto> getTripMembers(Integer tripId) {
+        Trip trip = findTripOrThrow(tripId);
+        return userTripRepository.findByTrip(trip)
+                .stream()
+                .map(ut -> new TripMemberDto(
+                        ut.getUser().getId(),
+                        ut.getUser().getUsername(),
+                        ut.getUser().getEmail(),
+                        ut.getPermissionLevel()
+                ))
+                .toList();
+    }
+
+    public void removeTripMemberByIdentifier(Integer tripId, String usernameOrEmail) {
+        findTripOrThrow(tripId);
+        User user = findUserByIdentifierOrThrow(usernameOrEmail);
+        UserTrip userTrip = findUserTripOrThrow(user.getId(), tripId);
+        userTripRepository.delete(userTrip);
+    }
+
+    private User findUserByIdentifierOrThrow(String usernameOrEmail) {
+        String identifier = usernameOrEmail == null ? "" : usernameOrEmail.trim();
+        return userRepository.findByUsername(identifier)
+                .or(() -> userRepository.findByEmail(identifier))
+                .orElseThrow(() -> new UserNotFoundException(
+                        message("user.identifier.not-found", identifier)));
     }
 
     // helpers

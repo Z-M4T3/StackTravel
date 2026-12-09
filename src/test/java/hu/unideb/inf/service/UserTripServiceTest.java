@@ -172,4 +172,66 @@ class UserTripServiceTest {
         assertThrows(UserTripNotFoundException.class,
                 () -> service.modifyPermissionLevelOnTrip(2, 1, "EDITOR"));
     }
+
+    @Test
+    void shareTripByIdentifierFindsUserByEmailAndSavesPermission() {
+        Trip trip = new Trip();
+        trip.setId(1);
+        User user = new User();
+        user.setId(5);
+        user.setUsername("anna");
+        user.setEmail("anna@example.com");
+
+        when(tripRepository.findById(1)).thenReturn(Optional.of(trip));
+        when(userRepository.findByUsername("anna@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("anna@example.com")).thenReturn(Optional.of(user));
+        when(userTripRepository.findById(new UserTrip.Id(1, 5))).thenReturn(Optional.empty());
+        when(userTripRepository.save(any(UserTrip.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var member = service.shareTripByIdentifier(1, "anna@example.com", "EDITOR");
+
+        assertEquals(5, member.getUserId());
+        assertEquals("anna", member.getUsername());
+        assertEquals("anna@example.com", member.getEmail());
+        assertEquals("EDITOR", member.getPermissionLevel());
+    }
+
+    @Test
+    void getTripMembersMapsTripMembers() {
+        Trip trip = new Trip();
+        trip.setId(1);
+        User user = new User();
+        user.setId(5);
+        user.setUsername("anna");
+        user.setEmail("anna@example.com");
+        UserTrip ut = new UserTrip();
+        ut.setUser(user);
+        ut.setTrip(trip);
+        ut.setPermissionLevel("VIEWER");
+
+        when(tripRepository.findById(1)).thenReturn(Optional.of(trip));
+        when(userTripRepository.findByTrip(trip)).thenReturn(List.of(ut));
+
+        var members = service.getTripMembers(1);
+        assertEquals(1, members.size());
+        assertEquals("anna", members.get(0).getUsername());
+        assertEquals("VIEWER", members.get(0).getPermissionLevel());
+    }
+
+    @Test
+    void removeTripMemberByIdentifierDeletesAssignment() {
+        Trip trip = new Trip();
+        trip.setId(1);
+        User user = new User();
+        user.setId(5);
+        user.setUsername("anna");
+        UserTrip ut = new UserTrip();
+
+        when(tripRepository.findById(1)).thenReturn(Optional.of(trip));
+        when(userRepository.findByUsername("anna")).thenReturn(Optional.of(user));
+        when(userTripRepository.findById(new UserTrip.Id(1, 5))).thenReturn(Optional.of(ut));
+
+        service.removeTripMemberByIdentifier(1, "anna");
+        verify(userTripRepository).delete(ut);
+    }
 }

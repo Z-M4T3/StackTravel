@@ -1,18 +1,27 @@
 package hu.unideb.inf.email;
 
+import jakarta.mail.BodyPart;
+import jakarta.mail.Multipart;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
 import java.util.Locale;
+import java.util.Properties;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class PasswordResetEmailSenderTest {
     private final JavaMailSender mailSender = mock(JavaMailSender.class);
@@ -27,23 +36,55 @@ class PasswordResetEmailSenderTest {
     }
 
     @Test
-    void sendResetLinkSendsLocalizedEmailWithEncodedToken() {
+    void sendResetLinkSendsStyledLocalizedHtmlEmailWithEncodedToken() throws Exception {
         Locale locale = Locale.forLanguageTag("hu-HU");
         LocaleContextHolder.setLocale(locale);
-        when(messageSource.getMessage("password.reset.subject", null, locale))
-                .thenReturn("Subject");
-        when(messageSource.getMessage(eq("password.reset.body"),
-                eq(new Object[]{"https://example.com/reset?token=abc%2B%2F%3D"}), eq(locale)))
+        MimeMessage mimeMessage = new MimeMessage(Session.getInstance(new Properties()));
+        when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
+        when(messageSource.getMessage(anyString(), any(), anyString(), eq(locale)))
+                .thenAnswer(invocation -> invocation.getArgument(2));
+        when(messageSource.getMessage(eq("password.reset.subject"), eq(null), anyString(), eq(locale)))
+                .thenReturn("StackTravel jelszo visszaallitasa");
+        when(messageSource.getMessage(
+                eq("password.reset.body"),
+                eq(new Object[]{"https://example.com/reset?token=abc%2B%2F%3D"}),
+                anyString(),
+                eq(locale)))
                 .thenReturn("Reset instructions");
 
         sender.sendResetLink("person@example.com", "abc+/=");
 
-        var captor = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mailSender).send(captor.capture());
-        SimpleMailMessage sent = captor.getValue();
-        assertEquals("noreply@example.com", sent.getFrom());
-        assertArrayEquals(new String[]{"person@example.com"}, sent.getTo());
-        assertEquals("Subject", sent.getSubject());
-        assertEquals("Reset instructions", sent.getText());
+        verify(mailSender).send(mimeMessage);
+        mimeMessage.saveChanges();
+        assertEquals("noreply@example.com", mimeMessage.getFrom()[0].toString());
+        assertEquals("person@example.com", mimeMessage.getAllRecipients()[0].toString());
+        assertEquals("StackTravel jelszo visszaallitasa", mimeMessage.getSubject());
+
+        String html = extractHtmlContent(mimeMessage.getContent());
+        assertNotNull(html);
+        assertTrue(html.contains("https://example.com/reset?token=abc%2B%2F%3D"));
+        assertTrue(html.contains("#1D1D58"));
+        assertTrue(html.contains("#F79900"));
+    }
+
+    private String extractHtmlContent(Object content) throws Exception {
+        if (content instanceof String text) {
+            return text;
+        }
+        if (content instanceof Multipart multipart) {
+            for (int i = 0; i < multipart.getCount(); i++) {
+                BodyPart part = multipart.getBodyPart(i);
+                if (part.isMimeType("text/html")) {
+                    return String.valueOf(part.getContent());
+                }
+                if (part.getContent() instanceof Multipart nested) {
+                    String found = extractHtmlContent(nested);
+                    if (found != null) {
+                        return found;
+                    }
+                }
+            }
+        }
+        return null;
     }
 }
