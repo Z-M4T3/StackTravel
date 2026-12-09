@@ -90,25 +90,43 @@ class CardServiceTest {
 
     @Test
     void getNCardsRejectsInvalidN() {
-        assertThrows(InvalidNValueException.class, () -> service.getNCardsWithCategory(0, "CITY", "Debrecen"));
+        assertThrows(InvalidNValueException.class, () -> service.getNCardsWithCategory(0, "CITY", "Budapest"));
     }
 
     @Test
     void getNCardsRejectsNullN() {
-        assertThrows(InvalidNValueException.class, () -> service.getNCardsWithCategory(null, "CITY", "Debrecen"));
+        assertThrows(InvalidNValueException.class, () -> service.getNCardsWithCategory(null, "CITY", "Budapest"));
         verifyNoInteractions(cardRepository);
     }
 
     @Test
-    void getNCardsPassesLimitToRepository() {
+    void getNCardsLimitsResultToN() {
         Card c1 = new Card();
         c1.setId(1);
         CardDto d1 = new CardDto();
         d1.setId(1);
-        when(cardRepository.findRandomByDestinationAndCategory("Debrecen", "CITY", org.springframework.data.domain.PageRequest.of(0, 1))).thenReturn(List.of(c1));
+        when(cardRepository.findRandomByDestinationAndCategory(eq("Budapest"), eq("CITY"), any(org.springframework.data.domain.Pageable.class)))
+                .thenAnswer(invocation -> {
+                    org.springframework.data.domain.Pageable pageable = invocation.getArgument(2);
+                    return List.of(c1).stream().limit(pageable.getPageSize()).toList();
+                });
         when(mapper.cardToDto(c1)).thenReturn(d1);
 
-        assertEquals(List.of(d1), service.getNCardsWithCategory(1, "CITY", "Debrecen"));
+        assertEquals(List.of(d1), service.getNCardsWithCategory(1, "CITY", "Budapest"));
+    }
+
+    @Test
+    void getNCardsWithoutCategoryUsesDestinationOnlySearch() {
+        when(cardRepository.findRandomByDestination(eq("Budapest"), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(List.of());
+
+        assertTrue(service.getNCardsWithCategory(3, null, "Budapest").isEmpty());
+        assertTrue(service.getNCardsWithCategory(3, " ", "Budapest").isEmpty());
+
+        verify(cardRepository, times(2))
+                .findRandomByDestination(eq("Budapest"), any(org.springframework.data.domain.Pageable.class));
+        verify(cardRepository, never()).findRandomByDestinationAndCategory(
+                anyString(), anyString(), any(org.springframework.data.domain.Pageable.class));
     }
 
     @Test

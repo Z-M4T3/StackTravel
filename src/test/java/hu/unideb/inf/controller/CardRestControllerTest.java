@@ -59,12 +59,12 @@ class CardRestControllerTest {
     }
 
     @Test
-    void getByCategoryPassesCategoryCountAndDestination() {
+    void getByCategoryUsesCategoryAndCount() {
         List<CardDto> result = List.of(new CardDto());
-        when(cardService.getNCardsWithCategory(3, "CITY", "Debrecen")).thenReturn(result);
+        when(cardService.getNCardsWithCategory(3, "CITY", "Budapest")).thenReturn(result);
 
-        assertSame(result, controller.getByCategory("CITY", 3, "Debrecen"));
-        verify(cardService).getNCardsWithCategory(3, "CITY", "Debrecen");
+        assertSame(result, controller.getByCategory("CITY", 3, "Budapest"));
+        verify(cardService).getNCardsWithCategory(3, "CITY", "Budapest");
     }
 
     @Test

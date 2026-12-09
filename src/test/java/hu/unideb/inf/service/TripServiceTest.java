@@ -3,15 +3,19 @@ package hu.unideb.inf.service;
 import hu.unideb.inf.exceptions.TripNotFoundException;
 import hu.unideb.inf.exceptions.UserNotFoundException;
 import hu.unideb.inf.mapper.EntityMapper;
+import hu.unideb.inf.mapper.EntityMapperImpl;
 import hu.unideb.inf.model.dto.TripDto;
 import hu.unideb.inf.model.entity.Trip;
 import hu.unideb.inf.model.entity.User;
+import hu.unideb.inf.model.entity.UserTrip;
 import hu.unideb.inf.repository.TripRepository;
 import hu.unideb.inf.repository.UserRepository;
+import hu.unideb.inf.repository.UserTripRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentMatchers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.MessageSource;
@@ -22,12 +26,15 @@ import java.util.Locale;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class TripServiceTest {
@@ -37,6 +44,9 @@ class TripServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private UserTripRepository userTripRepository;
 
     @Mock
     private MessageSource messageSource;
@@ -50,7 +60,7 @@ class TripServiceTest {
 
     @BeforeEach
     void setUp() {
-        tripService = new TripService(tripRepository, userRepository, messageSource, mapper);
+        tripService = new TripService(tripRepository, userRepository, userTripRepository, messageSource, mapper);
         lenient().when(messageSource.getMessage(
                         ArgumentMatchers.anyString(),
                         ArgumentMatchers.any(),
@@ -62,25 +72,52 @@ class TripServiceTest {
     }
 
     @Test
-    void createSavesMappedTripAndReturnsMappedDto() {
+    void createPersistsAllTripFieldsAndCreatesOwnerMembership() {
         Integer userId = 7;
-        TripDto inputDto = tripDto(null, "NEW", LocalDateTime.of(2026, 6, 1, 10, 0),
-                LocalDateTime.of(2026, 6, 10, 18, 0));
-        Trip mappedTrip = trip(null, "NEW", inputDto.getStartDate(), inputDto.getEndDate());
-        Trip savedTrip = trip(42, "NEW", inputDto.getStartDate(), inputDto.getEndDate());
-        TripDto resultDto = tripDto(42, "NEW", inputDto.getStartDate(), inputDto.getEndDate());
+        User user = new User();
+        user.setId(userId);
+        LocalDateTime startDate = LocalDateTime.of(2026, 6, 1, 10, 0);
+        LocalDateTime endDate = LocalDateTime.of(2026, 6, 10, 18, 0);
+        LocalDateTime createdAt = LocalDateTime.of(2026, 5, 15, 9, 30);
+        TripDto inputDto = tripDto(999, "NEW", startDate, endDate);
+        inputDto.setCreatedAt(createdAt);
+        Trip savedTrip = trip(42, "NEW", startDate, endDate);
+        savedTrip.setCreatedAt(createdAt);
+        EntityMapper realMapper = new EntityMapperImpl();
+        TripService serviceWithRealMapper = new TripService(
+                tripRepository, userRepository, userTripRepository, messageSource, realMapper);
 
-        when(userRepository.findById(userId)).thenReturn(Optional.of(new User()));
-        when(mapper.dtoToTrip(inputDto)).thenReturn(mappedTrip);
-        when(tripRepository.save(mappedTrip)).thenReturn(savedTrip);
-        when(mapper.tripToDto(savedTrip)).thenReturn(resultDto);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(tripRepository.save(ArgumentMatchers.any(Trip.class))).thenReturn(savedTrip);
+        when(userTripRepository.save(org.mockito.ArgumentMatchers.any(UserTrip.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
-        TripDto result = tripService.create(userId, inputDto);
+        TripDto result = serviceWithRealMapper.create(userId, inputDto);
 
-        assertSame(resultDto, result);
-        verify(tripRepository).save(mappedTrip);
-        verify(mapper).dtoToTrip(inputDto);
-        verify(mapper).tripToDto(savedTrip);
+        ArgumentCaptor<Trip> tripCaptor = ArgumentCaptor.forClass(Trip.class);
+        ArgumentCaptor<UserTrip> membershipCaptor = ArgumentCaptor.forClass(UserTrip.class);
+        var saveOrder = inOrder(tripRepository, userTripRepository);
+        saveOrder.verify(tripRepository).save(tripCaptor.capture());
+        saveOrder.verify(userTripRepository).save(membershipCaptor.capture());
+
+        Trip persistedTrip = tripCaptor.getValue();
+        assertNull(persistedTrip.getId(), "The client-supplied ID must not be persisted");
+        assertEquals("NEW", persistedTrip.getPublicKey());
+        assertEquals(startDate, persistedTrip.getStartDate());
+        assertEquals(endDate, persistedTrip.getEndDate());
+        assertEquals(createdAt, persistedTrip.getCreatedAt());
+
+        UserTrip persistedMembership = membershipCaptor.getValue();
+        assertEquals(new UserTrip.Id(savedTrip.getId(), userId), persistedMembership.getId());
+        assertSame(savedTrip, persistedMembership.getTrip());
+        assertSame(user, persistedMembership.getUser());
+        assertEquals("OWNER", persistedMembership.getPermissionLevel());
+
+        assertEquals(savedTrip.getId(), result.getId());
+        assertEquals(savedTrip.getPublicKey(), result.getPublicKey());
+        assertEquals(savedTrip.getStartDate(), result.getStartDate());
+        assertEquals(savedTrip.getEndDate(), result.getEndDate());
+        assertEquals(savedTrip.getCreatedAt(), result.getCreatedAt());
     }
 
     @Test
@@ -95,6 +132,7 @@ class TripServiceTest {
 
         assertEquals("user.not-found:[99]", exception.getMessage());
         verify(tripRepository, never()).save(org.mockito.ArgumentMatchers.any(Trip.class));
+        verifyNoInteractions(userTripRepository);
         verify(mapper, never()).dtoToTrip(org.mockito.ArgumentMatchers.any(TripDto.class));
     }
 

@@ -117,6 +117,19 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void usesStatusReasonWhenFrameworkErrorHasNoDetail() {
+        ResponseStatusException exception = new ResponseStatusException(HttpStatus.BAD_REQUEST);
+
+        ResponseEntity<Object> response = handler.invokeHandleExceptionInternal(
+                exception, HttpStatus.BAD_REQUEST);
+        GlobalExceptionHandler.ErrorResponse body =
+                assertInstanceOf(GlobalExceptionHandler.ErrorResponse.class, response.getBody());
+
+        assertEquals("BAD_REQUEST", body.getCode());
+        assertEquals(HttpStatus.BAD_REQUEST.getReasonPhrase(), body.getMessage());
+    }
+
+    @Test
     void normalizesServerErrorsToGenericMessage() {
         ResponseEntity<Object> response = handler.invokeHandleExceptionInternal(
                 new IllegalStateException("sensitive"), HttpStatus.INTERNAL_SERVER_ERROR);
