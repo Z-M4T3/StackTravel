@@ -67,7 +67,7 @@ export function renderPlaceCard(place, availableDates = []) {
       <h3 class="place-card-title">${place.name}</h3>
       <div class="place-card-location">
         <img src="assets/icons/map-pin.svg" alt="" width="14" height="14" />
-        <span>${place.location}</span>
+        <a class="place-map-link" target="_blank" rel="noopener noreferrer">Google Térkép</a>
       </div>
       ${durationHtml}
       <p class="place-card-desc">${place.description}</p>
@@ -82,6 +82,19 @@ export function renderPlaceCard(place, availableDates = []) {
       </div>
     </div>
   `;
+
+  const mapLink = cardElement.querySelector('.place-map-link');
+  const mapQuery = [place.name, place.destination]
+    .map(value => typeof value === 'string' ? value.trim() : '')
+    .filter(Boolean)
+    .join(', ');
+  if (mapQuery) {
+    const mapsUrl = new URL('https://www.google.com/maps/search/');
+    mapsUrl.search = new URLSearchParams({ api: '1', query: mapQuery });
+    mapLink.href = mapsUrl.href;
+  } else {
+    mapLink.closest('.place-card-location').remove();
+  }
 
   const addBtn = cardElement.querySelector('.btn-add-trip');
   const dateSelect = cardElement.querySelector('.date-select-dropdown');
