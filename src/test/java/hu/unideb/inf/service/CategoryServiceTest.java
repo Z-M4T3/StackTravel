@@ -87,7 +87,7 @@ class CategoryServiceTest {
         when(categoryRepository.save(category)).thenReturn(category);
         when(mapper.categoryToDto(category)).thenReturn(dto);
 
-        assertSame(dto, service.updateCategory("CITY", "new.png"));
+        assertSame(dto, service.updatePhotoForCategory("CITY", "new.png"));
         assertEquals("new.png", category.getPhoto());
         verify(categoryRepository).save(category);
     }
