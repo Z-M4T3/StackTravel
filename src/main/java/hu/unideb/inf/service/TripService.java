@@ -6,8 +6,10 @@ import hu.unideb.inf.mapper.EntityMapper;
 import hu.unideb.inf.model.dto.TripDto;
 import hu.unideb.inf.model.entity.Trip;
 import hu.unideb.inf.model.entity.User;
+import hu.unideb.inf.model.entity.UserTrip;
 import hu.unideb.inf.repository.TripRepository;
 import hu.unideb.inf.repository.UserRepository;
+import hu.unideb.inf.repository.UserTripRepository;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
@@ -19,17 +21,20 @@ public class TripService {
 
     private final TripRepository tripRepository;
     private final UserRepository userRepository;
+    private final UserTripRepository userTripRepository;
     private final MessageSource messageSource;
     private final EntityMapper mapper;
 
     public TripService(
             TripRepository tripRepository,
             UserRepository userRepository,
+            UserTripRepository userTripRepository,
             MessageSource messageSource,
             EntityMapper mapper
     ) {
         this.tripRepository = tripRepository;
         this.userRepository = userRepository;
+        this.userTripRepository = userTripRepository;
         this.messageSource = messageSource;
         this.mapper = mapper;
     }
@@ -41,6 +46,14 @@ public class TripService {
 
         Trip trip = mapper.dtoToTrip(dto);
         Trip saved = tripRepository.save(trip);
+
+        UserTrip membership = new UserTrip();
+        membership.setId(new UserTrip.Id(saved.getId(), userId));
+        membership.setTrip(saved);
+        membership.setUser(user);
+        membership.setPermissionLevel("OWNER");
+        userTripRepository.save(membership);
+
         return mapper.tripToDto(saved);
     }
 
