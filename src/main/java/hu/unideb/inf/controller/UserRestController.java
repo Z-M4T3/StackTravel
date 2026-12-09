@@ -93,6 +93,33 @@ public class UserRestController {
         userTripService.deleteTripFromUser(userId, tripId);
     }
 
+    @PostMapping("/trip/{tripId}/share")
+    @SecurityRequirement(name = "bearerAuth")
+    public TripMemberDto shareTripByIdentifier(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Integer tripId,
+            @Valid @RequestBody ShareTripRequest request) {
+        return userTripService.shareTripByIdentifier(tripId, request.getUsernameOrEmail(), request.getPermissionLevel());
+    }
+
+    @GetMapping("/trip/{tripId}/members")
+    @SecurityRequirement(name = "bearerAuth")
+    public List<TripMemberDto> getTripMembers(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Integer tripId) {
+        return userTripService.getTripMembers(tripId);
+    }
+
+    @DeleteMapping("/trip/{tripId}/share")
+    @SecurityRequirement(name = "bearerAuth")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeTripMemberByIdentifier(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Integer tripId,
+            @RequestParam String usernameOrEmail) {
+        userTripService.removeTripMemberByIdentifier(tripId, usernameOrEmail);
+    }
+
     @DeleteMapping("/me")
     @SecurityRequirement(name = "bearerAuth")
     @ResponseStatus(HttpStatus.NO_CONTENT)

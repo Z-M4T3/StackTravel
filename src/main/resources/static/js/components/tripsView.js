@@ -344,21 +344,29 @@ export function openTripShareModal(trip) {
   }
 
   const tripTitle = store.getTripDisplayTitle(trip);
+  const currentUser = store.getState().user;
 
   modalOverlay.innerHTML = `
-    <div class="modal-box">
+    <div class="modal-box modal-box-wide">
       <div class="modal-header">
         <h3 class="modal-title">Megosztás: ${escapeHtml(tripTitle)}</h3>
         <button class="modal-close-btn" id="share-modal-close" type="button">
           <img src="assets/icons/close.svg" alt="" width="16" height="16" />
         </button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body" style="max-height: 75vh; overflow-y: auto;">
+        ${trip.publicKey ? `
+          <div class="share-public-key-box">
+            <span class="share-public-key-label">Megosztási kulcs:</span>
+            <code class="share-public-key-value">${escapeHtml(trip.publicKey)}</code>
+          </div>
+        ` : ''}
+
         <form id="form-share-add" class="share-section-block">
           <div class="form-group">
-            <label class="form-label" for="share-user-id">Felhasználó azonosítója</label>
-            <input class="form-input" id="share-user-id" type="number" min="1" required placeholder="pl. 2" />
-            <div class="form-help">Add meg annak a felhasználónak az azonosítóját, akit hozzá szeretnél adni vagy akinek a jogosultságát módosítanád.</div>
+            <label class="form-label" for="share-identifier">Felhasználónév vagy e-mail cím</label>
+            <input class="form-input" id="share-identifier" type="text" required placeholder="pl. kovacs.anna vagy anna@pelda.hu" />
+            <div class="form-help">Add meg annak a felhasználónak a felhasználónevét vagy e-mail címét, akivel meg szeretnéd osztani az utazást.</div>
           </div>
           <div class="form-group">
             <label class="form-label" for="share-permission-level">Jogosultsági szint</label>
@@ -369,12 +377,18 @@ export function openTripShareModal(trip) {
             </select>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button class="btn-primary" type="submit" id="btn-share-add-user">Hozzáadás / Frissítés</button>
-            <button class="btn-secondary" type="button" id="btn-share-check-user">Jogosultság lekérdezése</button>
-            <button class="btn-secondary btn-sm-danger" type="button" id="btn-share-remove-user">Eltávolítás</button>
+            <button class="btn-primary" type="submit" id="btn-share-add-user">Megosztás / Frissítés</button>
           </div>
         </form>
+
         <div id="share-status-box" class="schedule-preview-box" style="display: none; margin-top: 14px;"></div>
+
+        <div class="share-members-section">
+          <div class="share-members-heading">Résztvevők</div>
+          <div id="share-members-list" class="share-members-list">
+            <div class="share-members-empty">Betöltés...</div>
+          </div>
+        </div>
       </div>
       <div class="modal-footer">
         <button class="btn-secondary" type="button" id="share-modal-done">Bezárás</button>
@@ -386,70 +400,106 @@ export function openTripShareModal(trip) {
   modalOverlay.querySelector('#share-modal-close').addEventListener('click', closeModal);
   modalOverlay.querySelector('#share-modal-done').addEventListener('click', closeModal);
 
-  const userIdInput = modalOverlay.querySelector('#share-user-id');
+  const identifierInput = modalOverlay.querySelector('#share-identifier');
   const permSelect = modalOverlay.querySelector('#share-permission-level');
   const statusBox = modalOverlay.querySelector('#share-status-box');
+  const membersListEl = modalOverlay.querySelector('#share-members-list');
 
   function showStatus(msg) {
     statusBox.textContent = msg;
     statusBox.style.display = 'block';
   }
 
+  async function refreshMembersList() {
+    try {
+      const members = await tripsService.getTripMembers(trip.id);
+      if (members.length === 0) {
+        membersListEl.innerHTML = '<div class="share-members-empty">Még nincs hozzárendelt résztvevő.</div>';
+        return;
+      }
+
+      membersListEl.innerHTML = members.map(member => {
+        const isSelf = currentUser && currentUser.id === member.userId;
+        return `
+          <div class="share-member-row" data-username="${escapeHtml(member.username)}">
+            <div class="share-member-info">
+              <div class="share-member-name">${escapeHtml(member.username)}${isSelf ? ' (Te)' : ''}</div>
+              <div class="share-member-email">${escapeHtml(member.email)}</div>
+            </div>
+            <div class="share-member-controls">
+              <select class="share-member-perm-select" data-member-username="${escapeHtml(member.username)}" ${isSelf ? 'disabled' : ''}>
+                <option value="VIEWER" ${member.permissionLevel === 'VIEWER' ? 'selected' : ''}>Megtekintő</option>
+                <option value="EDITOR" ${member.permissionLevel === 'EDITOR' ? 'selected' : ''}>Szerkesztő</option>
+                <option value="OWNER" ${member.permissionLevel === 'OWNER' ? 'selected' : ''}>Tulajdonos</option>
+              </select>
+              ${!isSelf ? `
+                <button type="button" class="btn-icon-remove" data-remove-member="${escapeHtml(member.username)}" title="Eltávolítás">
+                  <img src="assets/icons/trash.svg" alt="" width="14" height="14" />
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      membersListEl.querySelectorAll('.share-member-perm-select').forEach(sel => {
+        sel.addEventListener('change', async () => {
+          const username = sel.dataset.memberUsername;
+          const level = sel.value;
+          sel.disabled = true;
+          try {
+            const updated = await tripsService.shareTripByIdentifier(trip.id, username, level);
+            showStatus(`${updated.username} jogosultsága frissítve: ${formatPermissionHungarian(updated.permissionLevel)}.`);
+            showToast('Jogosultság frissítve.');
+          } catch (err) {
+            showToast(err.message || 'Nem sikerült módosítani a jogosultságot.');
+          } finally {
+            await refreshMembersList();
+          }
+        });
+      });
+
+      membersListEl.querySelectorAll('[data-remove-member]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const username = btn.dataset.removeMember;
+          btn.disabled = true;
+          try {
+            await tripsService.removeTripMemberByIdentifier(trip.id, username);
+            showStatus(`${username} eltávolítva az utazásból.`);
+            showToast('Résztvevő eltávolítva.');
+            await refreshMembersList();
+          } catch (err) {
+            showToast(err.message || 'Nem sikerült eltávolítani a résztvevőt.');
+            btn.disabled = false;
+          }
+        });
+      });
+    } catch (err) {
+      membersListEl.innerHTML = `<div class="share-members-empty">${escapeHtml(err.message || 'Nem sikerült betölteni a résztvevőket.')}</div>`;
+    }
+  }
+
   modalOverlay.querySelector('#form-share-add').addEventListener('submit', async e => {
     e.preventDefault();
-    const targetUserId = Number(userIdInput.value);
+    const identifier = identifierInput.value.trim();
     const level = permSelect.value;
-    if (!targetUserId) return;
+    if (!identifier) return;
 
+    const addBtn = modalOverlay.querySelector('#btn-share-add-user');
+    addBtn.disabled = true;
     try {
-      let exists = false;
-      try {
-        await tripsService.getUserTrip(targetUserId, trip.id);
-        exists = true;
-      } catch {
-        exists = false;
-      }
-
-      if (!exists) {
-        await tripsService.addUserToTrip(targetUserId, trip.id);
-      }
-      const updated = await tripsService.changeUserPermission(targetUserId, trip.id, level);
-      showStatus(`A(z) #${targetUserId} felhasználó jogosultsága mentve: ${formatPermissionHungarian(updated.permissionLevel)}.`);
-      showToast('Megosztási jogosultság frissítve.');
+      const member = await tripsService.shareTripByIdentifier(trip.id, identifier, level);
+      identifierInput.value = '';
+      showStatus(`${member.username} (${member.email}) jogosultsága mentve: ${formatPermissionHungarian(member.permissionLevel)}.`);
+      showToast('Megosztás sikeresen mentve.');
+      await refreshMembersList();
     } catch (err) {
-      showStatus(err.message || 'Nem sikerült módosítani a jogosultságot.');
-    }
-  });
-
-  modalOverlay.querySelector('#btn-share-check-user').addEventListener('click', async () => {
-    const targetUserId = Number(userIdInput.value);
-    if (!targetUserId) {
-      showToast('Adj meg egy felhasználó azonosítót.');
-      return;
-    }
-    try {
-      const info = await tripsService.getUserTrip(targetUserId, trip.id);
-      permSelect.value = info.permissionLevel;
-      showStatus(`A(z) #${targetUserId} felhasználó jelenlegi jogosultsága: ${formatPermissionHungarian(info.permissionLevel)}.`);
-    } catch (err) {
-      showStatus(err.message || 'A felhasználó nincs hozzárendelve ehhez az utazáshoz.');
-    }
-  });
-
-  modalOverlay.querySelector('#btn-share-remove-user').addEventListener('click', async () => {
-    const targetUserId = Number(userIdInput.value);
-    if (!targetUserId) {
-      showToast('Adj meg egy felhasználó azonosítót.');
-      return;
-    }
-    try {
-      await tripsService.removeUserFromTrip(targetUserId, trip.id);
-      showStatus(`Felhasználó #${targetUserId} eltávolítva az utazásból.`);
-      showToast('Felhasználó eltávolítva az utazásból.');
-    } catch (err) {
-      showStatus(err.message || 'Nem sikerült eltávolítani a felhasználót.');
+      showStatus(err.message || 'Nem sikerült megosztani az utazást.');
+    } finally {
+      addBtn.disabled = false;
     }
   });
 
   modalOverlay.classList.add('active');
+  refreshMembersList();
 }

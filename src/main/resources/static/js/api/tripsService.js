@@ -90,6 +90,23 @@ export const tripsService = {
     return await apiClient.delete(`/users/${userId}/trip/${tripId}`);
   },
 
+  async shareTripByIdentifier(tripId, usernameOrEmail, permissionLevel) {
+    return await apiClient.post(`/users/trip/${tripId}/share`, {
+      usernameOrEmail: usernameOrEmail.trim(),
+      permissionLevel
+    });
+  },
+
+  async getTripMembers(tripId) {
+    const res = await apiClient.get(`/users/trip/${tripId}/members`);
+    return Array.isArray(res) ? res : [];
+  },
+
+  async removeTripMemberByIdentifier(tripId, usernameOrEmail) {
+    const encoded = encodeURIComponent(usernameOrEmail.trim());
+    return await apiClient.delete(`/users/trip/${tripId}/share?usernameOrEmail=${encoded}`);
+  },
+
   async getTripCards(tripId, tripDates = [], categoryPhotoMap = {}) {
     const rawList = await apiClient.get(`/trips/${tripId}/cards`);
     if (!Array.isArray(rawList) || rawList.length === 0) {
