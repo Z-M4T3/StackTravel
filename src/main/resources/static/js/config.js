@@ -21,6 +21,7 @@ export const CONFIG = {
     'Természet': 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=700&auto=format&fit=crop&q=80',
     'Kultúra': 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?w=700&auto=format&fit=crop&q=80',
     'Strand': 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=700&auto=format&fit=crop&q=80',
+    'Történelmi látványosság': 'https://images.unsplash.com/photo-1549877452-9c387954fbc2?w=700&auto=format&fit=crop&q=80',
     'default': 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=700&auto=format&fit=crop&q=80'
   }
 };

@@ -4,7 +4,7 @@ import { CONFIG } from '../config.js';
 export function getCategoryImage(category, categoryPhotoMap = {}) {
   if (category && typeof category === 'string') {
     const directPhoto = categoryPhotoMap[category] || categoryPhotoMap[category.toLowerCase()];
-    if (directPhoto) {
+    if (directPhoto && (/^https?:\/\//i.test(directPhoto) || directPhoto.startsWith('/'))) {
       return directPhoto;
     }
 
@@ -23,6 +23,9 @@ export function getCategoryImage(category, categoryPhotoMap = {}) {
     }
     if (normalized.includes('park') || normalized.includes('kert') || normalized.includes('arborétum') || normalized.includes('séta')) {
       return CONFIG.CATEGORY_IMAGES['Park'];
+    }
+    if (normalized.includes('történelmi') || normalized.includes('vár') || normalized.includes('kastély') || normalized.includes('műemlék') || normalized.includes('templom') || normalized.includes('dóm') || normalized.includes('bazilika')) {
+      return CONFIG.CATEGORY_IMAGES['Történelmi látványosság'];
     }
     if (normalized.includes('kultúra') || normalized.includes('színház') || normalized.includes('opera') || normalized.includes('művészet')) {
       return CONFIG.CATEGORY_IMAGES['Kultúra'];
