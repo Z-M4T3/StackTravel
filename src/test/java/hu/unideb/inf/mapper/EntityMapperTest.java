@@ -20,7 +20,7 @@ import java.time.LocalDateTime;
 import static org.junit.jupiter.api.Assertions.*;
 
 class EntityMapperTest {
-    private final EntityMapper mapper = new EntityMapperImpl();
+    private final EntityMapperImpl mapper = new EntityMapperImpl();
 
     @Test
     void mapsUserBothDirectionsWithoutExposingPasswordHash() {
@@ -160,6 +160,23 @@ class EntityMapperTest {
         assertEquals(2, mapped.getCardDay());
         assertNull(mapped.getTrip());
         assertNull(mapped.getCard());
+    }
+
+    @Test
+    void handlesNullCompositeIds() {
+        UserTrip userTrip = new UserTrip();
+        userTrip.setId(null);
+        UserTripDto userTripDto = mapper.userTripToDto(userTrip);
+        assertNull(userTripDto.getTripId());
+        assertNull(userTripDto.getUserId());
+        assertNull(mapper.userTripDtoToId(null));
+
+        TripCard tripCard = new TripCard();
+        tripCard.setId(null);
+        TripCardDto tripCardDto = mapper.tripCardToDto(tripCard);
+        assertNull(tripCardDto.getTripId());
+        assertNull(tripCardDto.getCardId());
+        assertNull(mapper.tripCardDtoToId(null));
     }
 
     @Test

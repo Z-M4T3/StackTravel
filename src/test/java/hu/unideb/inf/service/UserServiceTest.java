@@ -66,27 +66,9 @@ class UserServiceTest {
         assertEquals("encoded", mapped.getPasswordHash());
     }
 
-    @Test
-    void registerRejectsTakenUsername() {
-        UserDto dto = new UserDto();
-        dto.setUsername("alice");
-        dto.setEmail("alice@example.com");
-        when(userRepository.existsByUsername("alice")).thenReturn(true);
 
-        assertThrows(UsernameAlreadyTakenException.class, () -> service.register(dto));
-        verify(userRepository, never()).save(any(User.class));
-    }
 
-    @Test
-    void registerRejectsTakenEmail() {
-        UserDto dto = new UserDto();
-        dto.setUsername("alice");
-        dto.setEmail("alice@example.com");
-        when(userRepository.existsByUsername("alice")).thenReturn(false);
-        when(userRepository.existsByEmail("alice@example.com")).thenReturn(true);
 
-        assertThrows(EmailAlreadyTakenException.class, () -> service.register(dto));
-    }
 
     @Test
     void getProfileMapsFoundUser() {
@@ -180,33 +162,9 @@ class UserServiceTest {
         verify(userRepository, never()).existsByEmail(anyString());
     }
 
-    @Test
-    void updateProfileRejectsUsernameAlreadyTaken() {
-        User user = new User();
-        user.setId(3);
-        user.setUsername("alice");
-        when(userRepository.findById(3)).thenReturn(Optional.of(user));
-        when(userRepository.existsByUsername("other")).thenReturn(true);
 
-        assertThrows(UsernameAlreadyTakenException.class,
-                () -> service.updateProfile(3, new ProfileUpdateRequest("other", null, null, null)));
-        verify(userRepository, never()).save(any(User.class));
-    }
 
-    @Test
-    void updateProfileRejectsEmailAlreadyTaken() {
-        User user = new User();
-        user.setId(3);
-        user.setUsername("alice");
-        user.setEmail("alice@example.com");
-        when(userRepository.findById(3)).thenReturn(Optional.of(user));
-        when(userRepository.existsByEmail("other@example.com")).thenReturn(true);
 
-        assertThrows(EmailAlreadyTakenException.class,
-                () -> service.updateProfile(3,
-                        new ProfileUpdateRequest(null, "other@example.com", null, null)));
-        verify(userRepository, never()).save(any(User.class));
-    }
 
     @Test
     void changePasswordDelegatesToPasswordManagementService() {
@@ -279,4 +237,68 @@ class UserServiceTest {
         when(userRepository.findById(404)).thenReturn(Optional.empty());
         assertThrows(UserNotFoundException.class, () -> service.getProfile(404));
     }
+
+    @Test
+    void registerRejectsTakenUsername() {
+        UserDto dto = new UserDto();
+        dto.setUsername("alice");
+        dto.setEmail("alice@example.com");
+        when(userRepository.existsByUsername("alice")).thenReturn(true);
+
+        UsernameAlreadyTakenException ex = assertThrows(UsernameAlreadyTakenException.class,
+                () -> service.register(dto));
+
+        assertEquals("user.username.taken", ex.getMessage());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void registerRejectsTakenEmail() {
+        UserDto dto = new UserDto();
+        dto.setUsername("alice");
+        dto.setEmail("alice@example.com");
+        when(userRepository.existsByUsername("alice")).thenReturn(false);
+        when(userRepository.existsByEmail("alice@example.com")).thenReturn(true);
+
+        EmailAlreadyTakenException ex = assertThrows(EmailAlreadyTakenException.class,
+                () -> service.register(dto));
+
+        assertEquals("user.email.already-registered", ex.getMessage());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void updateProfileRejectsUsernameAlreadyTaken() {
+        User user = new User();
+        user.setId(3);
+        user.setUsername("alice");
+        when(userRepository.findById(3)).thenReturn(Optional.of(user));
+        when(userRepository.existsByUsername("other")).thenReturn(true);
+
+        UsernameAlreadyTakenException ex = assertThrows(UsernameAlreadyTakenException.class,
+                () -> service.updateProfile(3, new ProfileUpdateRequest("other", null, null, null)));
+
+        assertEquals("user.username.taken", ex.getMessage());
+        assertEquals("alice", user.getUsername());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void updateProfileRejectsEmailAlreadyTaken() {
+        User user = new User();
+        user.setId(3);
+        user.setUsername("alice");
+        user.setEmail("alice@example.com");
+        when(userRepository.findById(3)).thenReturn(Optional.of(user));
+        when(userRepository.existsByEmail("other@example.com")).thenReturn(true);
+
+        EmailAlreadyTakenException ex = assertThrows(EmailAlreadyTakenException.class,
+                () -> service.updateProfile(3,
+                        new ProfileUpdateRequest(null, "other@example.com", null, null)));
+
+        assertEquals("user.email.taken", ex.getMessage());
+        assertEquals("alice@example.com", user.getEmail());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
 }

@@ -93,6 +93,14 @@ class CategoryServiceTest {
     }
 
     @Test
+    void getPhotoOfCategoryReturnsStoredPhoto() {
+        Category category = new Category("CITY", "city.png");
+        when(categoryRepository.findById("CITY")).thenReturn(Optional.of(category));
+
+        assertEquals("city.png", service.getPhotoOfCategory("CITY"));
+    }
+
+    @Test
     void missingCategoryThrowsNotFoundException() {
         when(categoryRepository.findById("UNKNOWN")).thenReturn(Optional.empty());
 

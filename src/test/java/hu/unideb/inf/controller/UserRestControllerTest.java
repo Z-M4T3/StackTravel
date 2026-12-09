@@ -3,6 +3,8 @@ package hu.unideb.inf.controller;
 import hu.unideb.inf.model.dto.ChangePasswordRequest;
 import hu.unideb.inf.model.dto.LoginRequest;
 import hu.unideb.inf.model.dto.ProfileUpdateRequest;
+import hu.unideb.inf.model.dto.ShareTripRequest;
+import hu.unideb.inf.model.dto.TripMemberDto;
 import hu.unideb.inf.model.dto.UserDto;
 import hu.unideb.inf.model.dto.UserTripDto;
 import hu.unideb.inf.service.UserService;
@@ -137,6 +139,32 @@ class UserRestControllerTest {
         controller.deleteTripFromUser(jwt, 7, 5);
 
         verify(userTripService).deleteTripFromUser(7, 5);
+    }
+
+    @Test
+    void shareTripPassesIdentifierAndPermission() {
+        ShareTripRequest request = new ShareTripRequest("alice@example.com", "EDITOR");
+        TripMemberDto result = new TripMemberDto(7, "alice", "alice@example.com", "EDITOR");
+        when(userTripService.shareTripByIdentifier(5, "alice@example.com", "EDITOR")).thenReturn(result);
+
+        assertSame(result, controller.shareTripByIdentifier(jwt, 5, request));
+        verify(userTripService).shareTripByIdentifier(5, "alice@example.com", "EDITOR");
+    }
+
+    @Test
+    void getTripMembersDelegatesTripId() {
+        List<TripMemberDto> result = List.of(new TripMemberDto(7, "alice", "alice@example.com", "VIEWER"));
+        when(userTripService.getTripMembers(5)).thenReturn(result);
+
+        assertSame(result, controller.getTripMembers(jwt, 5));
+        verify(userTripService).getTripMembers(5);
+    }
+
+    @Test
+    void removeTripMemberDelegatesIdentifier() {
+        controller.removeTripMemberByIdentifier(jwt, 5, "alice@example.com");
+
+        verify(userTripService).removeTripMemberByIdentifier(5, "alice@example.com");
     }
 
     @Test
