@@ -53,6 +53,7 @@ class EntityMapperTest {
     void mapsTripBothDirections() {
         Trip trip = new Trip();
         trip.setId(4);
+        trip.setName("Parizsi utazas");
         trip.setPublicKey("public");
         trip.setStartDate(LocalDateTime.of(2026, 6, 1, 10, 0));
         trip.setEndDate(LocalDateTime.of(2026, 6, 3, 10, 0));
@@ -60,6 +61,7 @@ class EntityMapperTest {
 
         TripDto dto = mapper.tripToDto(trip);
         assertEquals(trip.getId(), dto.getId());
+        assertEquals(trip.getName(), dto.getName());
         assertEquals(trip.getPublicKey(), dto.getPublicKey());
         assertEquals(trip.getStartDate(), dto.getStartDate());
         assertEquals(trip.getEndDate(), dto.getEndDate());
@@ -67,6 +69,7 @@ class EntityMapperTest {
 
         Trip mappedTrip = mapper.dtoToTrip(dto);
         assertNull(mappedTrip.getId());
+        assertEquals(trip.getName(), mappedTrip.getName());
         assertEquals(trip.getPublicKey(), mappedTrip.getPublicKey());
         assertEquals(trip.getCreatedAt(), mappedTrip.getCreatedAt());
     }

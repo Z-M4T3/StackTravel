@@ -15,9 +15,15 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
+import java.util.Base64;
+
 @Service
 @Transactional
 public class TripService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final int PUBLIC_KEY_BYTES = 18;
 
     private final TripRepository tripRepository;
     private final UserRepository userRepository;
@@ -40,11 +46,15 @@ public class TripService {
     }
 
     public TripDto create(Integer userId, TripDto dto) {
-        User user = userRepository.findById(userId)
+        userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException(
                         message("user.not-found", userId)));
 
         Trip trip = mapper.dtoToTrip(dto);
+        if (trip.getName() != null) {
+            trip.setName(trip.getName().trim());
+        }
+        trip.setPublicKey(generateRandomPublicKey());
         Trip saved = tripRepository.save(trip);
 
         UserTrip membership = new UserTrip();
@@ -66,6 +76,28 @@ public class TripService {
         tripRepository.delete(findTripOrThrow(id));
     }
 
+    public TripDto update(Integer id, TripDto dto) {
+        Trip trip = findTripOrThrow(id);
+
+        if (dto.getName() != null && !dto.getName().isBlank()) {
+            trip.setName(dto.getName().trim());
+        }
+        if (trip.getPublicKey() == null || trip.getPublicKey().isBlank()) {
+            trip.setPublicKey(generateRandomPublicKey());
+        }
+        trip.setStartDate(dto.getStartDate());
+        trip.setEndDate(dto.getEndDate());
+
+        Trip saved = tripRepository.save(trip);
+        return mapper.tripToDto(saved);
+    }
+
+    private String generateRandomPublicKey() {
+        byte[] bytes = new byte[PUBLIC_KEY_BYTES];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
     private Trip findTripOrThrow(Integer id) {
         return tripRepository.findById(id)
                 .orElseThrow(() -> new TripNotFoundException(
@@ -74,16 +106,5 @@ public class TripService {
 
     private String message(String code, Object... args) {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
-    }
-
-    public TripDto update(Integer id, TripDto dto) {
-        Trip trip = findTripOrThrow(id);
-
-        trip.setPublicKey(dto.getPublicKey());
-        trip.setStartDate(dto.getStartDate());
-        trip.setEndDate(dto.getEndDate());
-
-        Trip saved = tripRepository.save(trip);
-        return mapper.tripToDto(saved);
     }
 }
