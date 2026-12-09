@@ -150,6 +150,27 @@ class TripServiceTest {
     }
 
     @Test
+    void createWithNullNameStillPersistsGeneratedPublicKey() {
+        Integer userId = 8;
+        User user = new User();
+        user.setId(userId);
+        TripDto input = tripDto(null, null, null, null);
+        Trip mappedTrip = trip(null, null, null, null);
+        Trip savedTrip = trip(43, null, null, null);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(mapper.dtoToTrip(input)).thenReturn(mappedTrip);
+        when(tripRepository.save(mappedTrip)).thenReturn(savedTrip);
+        when(mapper.tripToDto(savedTrip)).thenReturn(new TripDto());
+
+        tripService.create(userId, input);
+
+        assertNull(mappedTrip.getName());
+        assertNotNull(mappedTrip.getPublicKey());
+        assertFalse(mappedTrip.getPublicKey().isBlank());
+        verify(tripRepository).save(mappedTrip);
+    }
+
+    @Test
     void getByIdReturnsMappedTrip() {
         Integer tripId = 12;
         Trip trip = trip(tripId, "PUBLIC", LocalDateTime.now(), LocalDateTime.now().plusDays(3));
@@ -227,6 +248,39 @@ class TripServiceTest {
         assertEquals(newEnd, existingTrip.getEndDate());
         verify(tripRepository).save(existingTrip);
         verify(mapper).tripToDto(existingTrip);
+    }
+
+    @Test
+    void updateKeepsMissingNameAndGeneratesKeyForNullOrBlankExistingKey() {
+        LocalDateTime start = LocalDateTime.of(2026, 8, 1, 10, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 8, 3, 10, 0);
+        Trip nullKeyTrip = trip(21, null, start, end);
+        nullKeyTrip.setName("Keep this name");
+        Trip blankKeyTrip = trip(22, "  ", start, end);
+        blankKeyTrip.setName("Keep this too");
+        TripDto nullNameDto = tripDto(21, null, start.plusDays(1), end.plusDays(1));
+        TripDto blankNameDto = tripDto(22, null, start.plusDays(2), end.plusDays(2));
+        blankNameDto.setName("   ");
+        when(tripRepository.findById(21)).thenReturn(Optional.of(nullKeyTrip));
+        when(tripRepository.findById(22)).thenReturn(Optional.of(blankKeyTrip));
+        when(tripRepository.save(nullKeyTrip)).thenReturn(nullKeyTrip);
+        when(tripRepository.save(blankKeyTrip)).thenReturn(blankKeyTrip);
+        when(mapper.tripToDto(nullKeyTrip)).thenReturn(new TripDto());
+        when(mapper.tripToDto(blankKeyTrip)).thenReturn(new TripDto());
+
+        tripService.update(21, nullNameDto);
+        tripService.update(22, blankNameDto);
+
+        assertEquals("Keep this name", nullKeyTrip.getName());
+        assertNotNull(nullKeyTrip.getPublicKey());
+        assertFalse(nullKeyTrip.getPublicKey().isBlank());
+        assertEquals("Keep this too", blankKeyTrip.getName());
+        assertNotNull(blankKeyTrip.getPublicKey());
+        assertFalse(blankKeyTrip.getPublicKey().isBlank());
+        assertEquals(nullNameDto.getStartDate(), nullKeyTrip.getStartDate());
+        assertEquals(blankNameDto.getEndDate(), blankKeyTrip.getEndDate());
+        verify(tripRepository).save(nullKeyTrip);
+        verify(tripRepository).save(blankKeyTrip);
     }
 
     @Test

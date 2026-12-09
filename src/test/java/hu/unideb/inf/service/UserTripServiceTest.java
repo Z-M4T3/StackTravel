@@ -197,6 +197,50 @@ class UserTripServiceTest {
     }
 
     @Test
+    void shareTripRejectsNullPermissionAfterFindingUserByUsername() {
+        Trip trip = new Trip();
+        trip.setId(1);
+        User user = new User();
+        user.setId(5);
+        user.setUsername("anna");
+        when(tripRepository.findById(1)).thenReturn(Optional.of(trip));
+        when(userRepository.findByUsername("anna")).thenReturn(Optional.of(user));
+
+        assertThrows(InvalidPermissionLevelException.class,
+                () -> service.shareTripByIdentifier(1, "anna", null));
+        verify(userRepository, never()).findByEmail(anyString());
+    }
+
+    @Test
+    void shareTripRejectsUnknownPermissionForNullIdentifier() {
+        Trip trip = new Trip();
+        trip.setId(1);
+        when(tripRepository.findById(1)).thenReturn(Optional.of(trip));
+        when(userRepository.findByUsername("")).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("")).thenReturn(Optional.empty());
+
+        assertThrows(UserNotFoundException.class,
+                () -> service.shareTripByIdentifier(1, null, "ADMIN"));
+        verify(userRepository).findByUsername("");
+        verify(userRepository).findByEmail("");
+        verifyNoInteractions(userTripRepository);
+    }
+
+    @Test
+    void shareTripRejectsUnsupportedPermissionForExistingUser() {
+        Trip trip = new Trip();
+        trip.setId(1);
+        User user = new User();
+        user.setId(5);
+        when(tripRepository.findById(1)).thenReturn(Optional.of(trip));
+        when(userRepository.findByUsername("anna")).thenReturn(Optional.of(user));
+
+        assertThrows(InvalidPermissionLevelException.class,
+                () -> service.shareTripByIdentifier(1, "anna", "ADMIN"));
+        verifyNoInteractions(userTripRepository);
+    }
+
+    @Test
     void getTripMembersMapsTripMembers() {
         Trip trip = new Trip();
         trip.setId(1);

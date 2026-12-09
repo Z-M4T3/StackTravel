@@ -67,18 +67,49 @@ class PasswordResetEmailSenderTest {
         assertTrue(html.contains("#F79900"));
     }
 
+    @Test
+    void sendResetLinkFallsBackWhenResolvedMessagesAreNullOrBlank() throws Exception {
+        Locale locale = Locale.ENGLISH;
+        LocaleContextHolder.setLocale(locale);
+        MimeMessage mimeMessage = new MimeMessage(Session.getInstance(new Properties()));
+        when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
+        when(messageSource.getMessage(anyString(), any(), anyString(), eq(locale)))
+                .thenAnswer(invocation -> {
+                    String code = invocation.getArgument(0);
+                    if ("password.reset.subject".equals(code)) {
+                        return null;
+                    }
+                    if ("password.reset.body".equals(code)) {
+                        return " ";
+                    }
+                    return invocation.getArgument(2);
+                });
+
+        sender.sendResetLink("person@example.com", "raw-token");
+
+        mimeMessage.saveChanges();
+        assertEquals("StackTravel jelszó visszaállítása", mimeMessage.getSubject());
+        assertTrue(extractContent(mimeMessage.getContent(), "text/plain")
+                .contains("Jelszó-visszaállítási kérelmet kaptunk."));
+        verify(mailSender).send(mimeMessage);
+    }
+
     private String extractHtmlContent(Object content) throws Exception {
+        return extractContent(content, "text/html");
+    }
+
+    private String extractContent(Object content, String mimeType) throws Exception {
         if (content instanceof String text) {
             return text;
         }
         if (content instanceof Multipart multipart) {
             for (int i = 0; i < multipart.getCount(); i++) {
                 BodyPart part = multipart.getBodyPart(i);
-                if (part.isMimeType("text/html")) {
+                if (part.isMimeType(mimeType)) {
                     return String.valueOf(part.getContent());
                 }
                 if (part.getContent() instanceof Multipart nested) {
-                    String found = extractHtmlContent(nested);
+                    String found = extractContent(nested, mimeType);
                     if (found != null) {
                         return found;
                     }
