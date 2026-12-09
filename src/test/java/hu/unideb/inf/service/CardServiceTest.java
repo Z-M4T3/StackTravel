@@ -90,27 +90,25 @@ class CardServiceTest {
 
     @Test
     void getNCardsRejectsInvalidN() {
-        assertThrows(InvalidNValueException.class, () -> service.getNCardsWithCategory(0, "CITY"));
+        assertThrows(InvalidNValueException.class, () -> service.getNCardsWithCategory(0, "CITY", "Debrecen"));
     }
 
     @Test
     void getNCardsRejectsNullN() {
-        assertThrows(InvalidNValueException.class, () -> service.getNCardsWithCategory(null, "CITY"));
+        assertThrows(InvalidNValueException.class, () -> service.getNCardsWithCategory(null, "CITY", "Debrecen"));
         verifyNoInteractions(cardRepository);
     }
 
     @Test
-    void getNCardsLimitsResultToN() {
+    void getNCardsPassesLimitToRepository() {
         Card c1 = new Card();
         c1.setId(1);
-        Card c2 = new Card();
-        c2.setId(2);
         CardDto d1 = new CardDto();
         d1.setId(1);
-        when(cardRepository.findByCategory("CITY")).thenReturn(List.of(c1, c2));
+        when(cardRepository.findRandomByDestinationAndCategory("Debrecen", "CITY", org.springframework.data.domain.PageRequest.of(0, 1))).thenReturn(List.of(c1));
         when(mapper.cardToDto(c1)).thenReturn(d1);
 
-        assertEquals(List.of(d1), service.getNCardsWithCategory(1, "CITY"));
+        assertEquals(List.of(d1), service.getNCardsWithCategory(1, "CITY", "Debrecen"));
     }
 
     @Test
