@@ -46,7 +46,7 @@ public class TripService {
     }
 
     public TripDto create(Integer userId, TripDto dto) {
-        userRepository.findById(userId)
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException(
                         message("user.not-found", userId)));
 

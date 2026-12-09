@@ -24,8 +24,11 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -79,16 +82,22 @@ class TripServiceTest {
         LocalDateTime startDate = LocalDateTime.of(2026, 6, 1, 10, 0);
         LocalDateTime endDate = LocalDateTime.of(2026, 6, 10, 18, 0);
         LocalDateTime createdAt = LocalDateTime.of(2026, 5, 15, 9, 30);
-        TripDto inputDto = tripDto(999, "NEW", startDate, endDate);
+        TripDto inputDto = tripDto(999, "client-key-must-be-ignored", startDate, endDate);
+        inputDto.setName(" New trip ");
         inputDto.setCreatedAt(createdAt);
-        Trip savedTrip = trip(42, "NEW", startDate, endDate);
-        savedTrip.setCreatedAt(createdAt);
+        AtomicReference<Integer> idBeforePersistence = new AtomicReference<>();
         EntityMapper realMapper = new EntityMapperImpl();
         TripService serviceWithRealMapper = new TripService(
                 tripRepository, userRepository, userTripRepository, messageSource, realMapper);
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(tripRepository.save(ArgumentMatchers.any(Trip.class))).thenReturn(savedTrip);
+        when(tripRepository.save(ArgumentMatchers.any(Trip.class)))
+                .thenAnswer(invocation -> {
+                    Trip tripToSave = invocation.getArgument(0);
+                    idBeforePersistence.set(tripToSave.getId());
+                    tripToSave.setId(42);
+                    return tripToSave;
+                });
         when(userTripRepository.save(org.mockito.ArgumentMatchers.any(UserTrip.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -101,23 +110,27 @@ class TripServiceTest {
         saveOrder.verify(userTripRepository).save(membershipCaptor.capture());
 
         Trip persistedTrip = tripCaptor.getValue();
-        assertNull(persistedTrip.getId(), "The client-supplied ID must not be persisted");
-        assertEquals("NEW", persistedTrip.getPublicKey());
+        assertNull(idBeforePersistence.get(), "The client-supplied ID must not be persisted");
+        assertEquals(42, persistedTrip.getId());
+        assertEquals("New trip", persistedTrip.getName());
+        assertNotNull(persistedTrip.getPublicKey());
+        assertFalse(persistedTrip.getPublicKey().isBlank());
         assertEquals(startDate, persistedTrip.getStartDate());
         assertEquals(endDate, persistedTrip.getEndDate());
         assertEquals(createdAt, persistedTrip.getCreatedAt());
 
         UserTrip persistedMembership = membershipCaptor.getValue();
-        assertEquals(new UserTrip.Id(savedTrip.getId(), userId), persistedMembership.getId());
-        assertSame(savedTrip, persistedMembership.getTrip());
+        assertEquals(new UserTrip.Id(persistedTrip.getId(), userId), persistedMembership.getId());
+        assertSame(persistedTrip, persistedMembership.getTrip());
         assertSame(user, persistedMembership.getUser());
         assertEquals("OWNER", persistedMembership.getPermissionLevel());
 
-        assertEquals(savedTrip.getId(), result.getId());
-        assertEquals(savedTrip.getPublicKey(), result.getPublicKey());
-        assertEquals(savedTrip.getStartDate(), result.getStartDate());
-        assertEquals(savedTrip.getEndDate(), result.getEndDate());
-        assertEquals(savedTrip.getCreatedAt(), result.getCreatedAt());
+        assertEquals(persistedTrip.getId(), result.getId());
+        assertEquals(persistedTrip.getName(), result.getName());
+        assertEquals(persistedTrip.getPublicKey(), result.getPublicKey());
+        assertEquals(persistedTrip.getStartDate(), result.getStartDate());
+        assertEquals(persistedTrip.getEndDate(), result.getEndDate());
+        assertEquals(persistedTrip.getCreatedAt(), result.getCreatedAt());
     }
 
     @Test
@@ -196,8 +209,10 @@ class TripServiceTest {
 
         LocalDateTime newStart = LocalDateTime.of(2026, 7, 15, 9, 30);
         LocalDateTime newEnd = LocalDateTime.of(2026, 7, 22, 17, 45);
-        TripDto inputDto = tripDto(tripId, "UPDATED", newStart, newEnd);
-        TripDto expectedDto = tripDto(tripId, "UPDATED", newStart, newEnd);
+        TripDto inputDto = tripDto(tripId, null, newStart, newEnd);
+        inputDto.setName(" Updated trip ");
+        TripDto expectedDto = tripDto(tripId, "OLD", newStart, newEnd);
+        expectedDto.setName("Updated trip");
 
         when(tripRepository.findById(tripId)).thenReturn(Optional.of(existingTrip));
         when(tripRepository.save(existingTrip)).thenReturn(existingTrip);
@@ -206,7 +221,8 @@ class TripServiceTest {
         TripDto result = tripService.update(tripId, inputDto);
 
         assertSame(expectedDto, result);
-        assertEquals("UPDATED", existingTrip.getPublicKey());
+        assertEquals("Updated trip", existingTrip.getName());
+        assertEquals("OLD", existingTrip.getPublicKey());
         assertEquals(newStart, existingTrip.getStartDate());
         assertEquals(newEnd, existingTrip.getEndDate());
         verify(tripRepository).save(existingTrip);
