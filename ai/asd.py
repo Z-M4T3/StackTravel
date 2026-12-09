@@ -20,7 +20,7 @@ class Card(BaseModel):
     description: str = Field(description="Egy mondatos bemutatás, leírás")
     category: str = Field(description="Kategorizáld egy szóval a programot (pl: étterem, látványosság, koncert, művészet, kocsma, múzeum stb.)")
     webpage: str | None = Field(default=None, description="A programot nyújtó szolgáltató hivatalos weboldala vagy közösségi média oldala")
-    duration: str = Field(description="A program időtartamának becsült ideje")
+    duration: int = Field(description="A program időtartamának becsült ideje órában")
 
 class Activites(BaseModel):
     activities: list[Card] = Field(description="Egymástól különböző programok")
@@ -73,13 +73,17 @@ def generate_cards(destination, category, count) -> Activites:
         system_message = f'''Utazási programajánló vagy. A megadott úticélhoz pontosan
                     {count} különböző {category} katergóriájú programot ajánlj).
                     Csak valóban létező helyeket adj meg. Ha nem vagy biztos valamiben,
-                    hagyd null-on, ne találj ki adatot. Magyarul válaszolj.'''
+                    hagyd null-on, ne találj ki adatot. Magyarul válaszolj.
+                    Ha legeneráltad a weboldal linket és maps linket, nyisd meg őket
+                    és ha helytelen adatot kapsz, generálj újra. Ezt minden generáláskor ismételd el!'''
     else:
         system_message = f'''Utazási programajánló vagy. A megadott úticélhoz pontosan
                             {count} különböző programot ajánlj (pl. látnivalók, gasztronómia, koncertek, múzeumok,
                             helyi nevezetességek, kocsmák, különlegességek stb.).
                             Csak valóban létező helyeket adj meg. Ha nem vagy biztos valamiben,
-                            hagyd null-on, ne találj ki adatot. Magyarul válaszolj.'''
+                            hagyd null-on, ne találj ki adatot. Magyarul válaszolj.
+                            Ha legeneráltad a weboldal linket és maps linket, nyisd meg őket
+                            és ha helytelen adatot kapsz, generálj újra. Ezt minden generáláskor ismételd el!'''
 
     messages = [
         SystemMessage(content=(system_message)),
