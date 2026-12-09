@@ -1,4 +1,10 @@
-from fastapi import FastAPI
+import json
+import logging
+import os
+import urllib.error
+import urllib.request
+
+from fastapi import FastAPI, HTTPException
 import uvicorn
 
 from langchain_groq import ChatGroq
@@ -19,10 +25,50 @@ class Card(BaseModel):
 class Activites(BaseModel):
     activities: list[Card] = Field(description="Egymástól különböző programok")
 
-def generate_cards(destination, category, count) -> Activites:
-    model = ChatGroq(model="openai/gpt-oss-120b", temperature=0.5)
-    structured = model.with_structured_output(Activites)
+def _generate_with_gemini(messages) -> Activites:
+    key = os.getenv("GEMINI_API_KEY")
+    if not key:
+        raise HTTPException(status_code=503, detail="Gemini is not configured.")
+    payload = {
+        "systemInstruction": {"parts": [{"text": messages[0].content}]},
+        "contents": [{"role": "user", "parts": [{"text": messages[1].content}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "responseJsonSchema": Activites.model_json_schema(),
+            "maxOutputTokens": 4096,
+            "thinkingConfig": {"thinkingLevel": "low"},
+        },
+    }
+    request = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+        method="POST",
+    )
+    try:
+        # Do not forward the API key if the endpoint redirects.
+        opener = urllib.request.build_opener(_NoRedirect())
+        with opener.open(request, timeout=30) as reply:
+            candidate = json.load(reply)["candidates"][0]
+        if candidate.get("finishReason") != "STOP":
+            raise ValueError("Generation did not complete.")
+        parts = candidate["content"]["parts"]
+        raw = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+        return Activites.model_validate_json(raw)
+    except urllib.error.HTTPError as error:
+        logging.warning("Gemini request rejected: HTTP %s", error.code)
+        raise HTTPException(status_code=502, detail="Gemini request failed.") from None
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        logging.warning("Gemini failed or returned an invalid card response.")
+        raise HTTPException(status_code=502, detail="Gemini returned no valid cards.") from None
 
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def generate_cards(destination, category, count) -> Activites:
     if category != None and category != "":
         system_message = f'''Utazási programajánló vagy. A megadott úticélhoz pontosan
                     {count} különböző {category} katergóriájú programot ajánlj).
@@ -39,7 +85,13 @@ def generate_cards(destination, category, count) -> Activites:
         SystemMessage(content=(system_message)),
         HumanMessage(content=f"Úticél: {destination}"),
     ]
-    return structured.invoke(messages)
+    if os.getenv("STACKTRAVEL_AI_PROVIDER", "gemini") == "gemini":
+        result = _generate_with_gemini(messages)
+        if len(result.activities) != count:
+            raise HTTPException(status_code=502, detail="Gemini returned the wrong number of cards.")
+        return result
+    model = ChatGroq(model="openai/gpt-oss-120b", temperature=0.5)
+    return model.with_structured_output(Activites).invoke(messages)
 
 
 app = FastAPI()
