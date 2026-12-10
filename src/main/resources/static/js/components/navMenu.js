@@ -77,9 +77,7 @@ export function renderNavMenu(container) {
 
     <div class="auth-toggle-box">
       <div class="auth-mode-badge">
-        <span class="mode-dot ${user ? 'online' : 'guest'}"></span>
-        <span>© 2026 StackTravel</span>
-        <span>All rights reserved.</span>
+        <span>© 2026 StackTravel - All rights reserved.</span>
       </div>
     </div>
   `;
@@ -346,7 +344,7 @@ export function openAuthModal(mode, extraParams = {}) {
     modalOverlay.innerHTML = `
       <div class="modal-box modal-box-wide">
         <div class="modal-header">
-          <h3 class="modal-title">Felhasználói profil (Azonosító: #${user.id})</h3>
+          <h3 class="modal-title">Felhasználói profil</h3>
           <button class="modal-close-btn" id="modal-close" type="button">
             <img src="assets/icons/close.svg" alt="" width="16" height="16" />
           </button>

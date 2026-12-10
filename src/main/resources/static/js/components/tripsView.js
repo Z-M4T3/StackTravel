@@ -48,7 +48,6 @@ export function renderTripsView(container) {
       <div class="trips-view-header">
         <div>
           <h2 class="trips-view-title">Saját Utazások</h2>
-          <p class="trips-view-subtitle">Felhasználó azonosító: #${user.id} | ${trips.length} utazás az adatbázisban</p>
         </div>
         <button id="btn-create-trip" class="btn-primary" type="button">
           <img src="assets/icons/plus.svg" alt="" width="16" height="16" style="filter: brightness(0) invert(1);" />
@@ -99,10 +98,6 @@ export function renderTripsView(container) {
                     <span>${itemCount} hozzáadott program</span>
                   </div>
                   ${trip.publicKey ? `
-                    <div class="trip-meta-row">
-                      <img src="assets/icons/check.svg" alt="" width="14" height="14" />
-
-                    </div>
                   ` : ''}
                 </div>
 
@@ -354,11 +349,6 @@ export function openTripShareModal(trip) {
         </button>
       </div>
       <div class="modal-body" style="max-height: 75vh; overflow-y: auto;">
-        ${trip.publicKey ? `
-          <div class="share-public-key-box">
-            <code class="share-public-key-value">${escapeHtml(trip.publicKey)}</code>
-          </div>
-        ` : ''}
 
         <form id="form-share-add" class="share-section-block">
           <div class="form-group">
